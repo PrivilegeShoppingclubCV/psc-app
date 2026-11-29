@@ -1,12 +1,31 @@
 import Link from "next/link";
 import { dataOra } from "@/lib/admin/form";
 import { richiediAdmin } from "@/lib/admin/sessione";
+import { AndamentoVendite, PERIODI, type Andamento } from "@/components/admin/AndamentoVendite";
+import { BrandCategorie, RAGGRUPPAMENTI, type Gruppi, type Raggruppamento } from "@/components/admin/BrandCategorie";
 
-export default async function Panoramica() {
+/** Oggi a Roma come AAAA-MM-GG, e lo stesso giorno spostato di n giorni. */
+function giornoRoma(spostamento = 0) {
+  const oggi = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const d = new Date(`${oggi}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + spostamento);
+  return d.toISOString().slice(0, 10);
+}
+
+export default async function Panoramica({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { supabase } = await richiediAdmin();
   const adesso = new Date().toISOString();
+  const q = await searchParams;
+  const periodo = PERIODI.find((p) => p.chiave === q.periodo) ?? PERIODI[1];
+  const per: Raggruppamento = RAGGRUPPAMENTI.find((r) => r.chiave === q.per)?.chiave ?? "marca";
+  const categoria = per !== "categoria" && typeof q.cat === "string" && q.cat ? q.cat : null;
+  const confronta = [q.c ?? []].flat().filter(Boolean).slice(0, 4);
+  const dal = giornoRoma(1 - periodo.giorni);
+  const al = giornoRoma();
 
-  const [soci, conApp, offerteInCorso, bozze, attesa, importi] = await Promise.all([
+  const [vendite, gruppi, soci, conApp, offerteInCorso, bozze, attesa, importi] = await Promise.all([
+    supabase.rpc("admin_andamento_vendite", { p_dal: dal, p_al: al }),
+    supabase.rpc("admin_vendite_gruppi", { p_dal: dal, p_al: al, p_per: per, p_categoria: categoria, p_confronta: confronta.length ? confronta : null }),
     supabase.from("soci").select("id", { count: "exact", head: true }).eq("stato", "attivo"),
     supabase.from("soci").select("id", { count: "exact", head: true }).eq("stato", "attivo").not("user_id", "is", null),
     supabase.from("offerte").select("id", { count: "exact", head: true })
@@ -32,6 +51,12 @@ export default async function Panoramica() {
         </div>
         <Link href="/admin/offerte/nuova" className="psc-btn psc-btn--primary">Nuova offerta</Link>
       </div>
+
+      <AndamentoVendite dati={(vendite.data as Andamento | null) ?? null} periodo={periodo}
+        errore={vendite.error ? "Non riesco a leggere l'andamento delle vendite." : undefined} />
+
+      <BrandCategorie dati={(gruppi.data as Gruppi | null) ?? null} periodo={periodo} per={per}
+        categoria={categoria} confronta={confronta} errore={Boolean(gruppi.error)} />
 
       <div className="admin-stats">
         {stat.map((s) => (
