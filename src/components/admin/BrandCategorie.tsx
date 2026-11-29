@@ -108,8 +108,8 @@ export function BrandCategorie({ dati, periodo, per, categoria, confronta, error
         <p className="t-caption gruppi-avviso">
           Il {perc.format(senza)} delle righe vendute non ha {nomePer.toLowerCase()}: finisce in «Non indicato».
           {per === "sottocategoria"
-            ? " La sottocategoria arriva solo dal file righe di ReadyPro: aggiungi la colonna al filtro."
-            : " Aggiungi la colonna al filtro righe di ReadyPro, oppure importa quei prodotti in Prodotti."}
+            ? " Succede per i prodotti senza categoria e per le categorie che non hanno un secondo livello (es. «Negozio/Zaini e Valigie/Brand»)."
+            : " Sono prodotti senza categoria: importali in Prodotti oppure aggiungi la colonna al filtro righe di ReadyPro."}
         </p>
       )}
 
@@ -171,7 +171,7 @@ export function BrandCategorie({ dati, periodo, per, categoria, confronta, error
       ) : <p className="admin-vuoto">Nessun prodotto venduto nel periodo.</p>}
 
       <p className="t-caption">
-        Storico dei prodotti dal {dataRoma.format(new Date(dati.storico_dal))}. Brand e categoria arrivano dal file righe di ReadyPro; se mancano si prendono dall&apos;elenco Prodotti. Gli importi sono quelli delle righe dello scontrino.
+        Storico dei prodotti dal {dataRoma.format(new Date(dati.storico_dal))}. La categoria di ReadyPro si legge come percorso: «Negozio/Cibo e bevande/Dolci/…/Lindt» dà categoria «Cibo e bevande», sottocategoria «Dolci» e brand «Lindt» (l&apos;ultimo pezzo). Gli importi sono quelli delle righe dello scontrino.
       </p>
     </section>
   );
