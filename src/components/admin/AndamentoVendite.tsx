@@ -24,6 +24,7 @@ export type Andamento = {
   per_negozio: { negozio: string; incasso: number; scontrini: number; lordo: number; incasso_soci: number }[];
   per_ora: { ora: number; scontrini: number }[];
   nuovi_soci: number; nuovi_soci_precedente: number;
+  senza_ora?: number;
   prima_vendita: string | null; ultima_vendita: string | null;
 };
 
@@ -270,7 +271,10 @@ export function AndamentoVendite({ dati, periodo, errore }: { dati: Andamento | 
               </div>
               {oraTop.ora >= 0 && <p className="t-caption">L&apos;ora con più scontrini è dalle {oraTop.ora} alle {oraTop.ora + 1} ({intero.format(oraTop.scontrini)}).</p>}
             </>
-          ) : <p className="admin-vuoto">Nessuna vendita nel periodo.</p>}
+          ) : <p className="admin-vuoto">{n(dati.senza_ora) ? "Nessuna vendita con l'ora nel periodo." : "Nessuna vendita nel periodo."}</p>}
+          {n(dati.senza_ora) > 0 && (
+            <p className="t-caption">{intero.format(n(dati.senza_ora))} scontrini sono arrivati senza l&apos;ora (file vendite di prima della colonna «Ora»): contano negli altri numeri ma non qui.</p>
+          )}
         </div>
       </div>
     </section>
