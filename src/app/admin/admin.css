@@ -134,3 +134,110 @@ a.admin-stat:hover { border-color: var(--ink); }
 .admin-newsletter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-alt); position: sticky; top: 0; z-index: 2; }
 .admin-newsletter .t-caption { flex: 1 1 200px; }
 .admin-newsletter__testo { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; white-space: pre; margin-bottom: var(--space-3); }
+
+/* ---------- Panoramica: andamento vendite ---------- */
+.vendite {
+  --serie-soci: #16774f;
+  --serie-altri: #b8892a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vendite { --serie-soci: #23905f; --serie-altri: #c4923a; }
+}
+:root[data-theme="dark"] .vendite { --serie-soci: #23905f; --serie-altri: #c4923a; }
+
+.vendite-testa { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.vendite-testa h2 { margin: 0 0 var(--space-1); }
+.vendite-periodi { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.vendite-periodi a { padding: var(--space-1) var(--space-3); border-radius: var(--radius-xs); color: var(--ink-muted); text-decoration: none; font-size: 13px; line-height: 24px; white-space: nowrap; }
+.vendite-periodi a:hover { background: var(--surface-tint); color: var(--ink); }
+.vendite-periodi a.is-active { background: var(--surface-brand); color: var(--ink-on-brand); font-weight: 700; }
+.vendite-periodi a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.vendite .admin-stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.vendite .admin-stat__valore { font-size: 30px; line-height: 36px; }
+.vendite-delta strong { font-weight: 700; color: var(--ink); }
+.vendite-note { margin: 0; padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-1); }
+
+.vendite-blocco { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.vendite-blocco h3 { margin: 0; }
+.vendite-blocco__testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.vendite-legenda { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-4); font-size: 13px; color: var(--ink-muted); }
+.vendite-legenda li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.vendite-chip { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.vendite-chip--soci { background: var(--serie-soci); }
+.vendite-chip--altri { background: var(--serie-altri); }
+
+.vendite-grafico { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); }
+.vendite-assi { display: flex; flex-direction: column; justify-content: space-between; height: 200px; font-size: 11px; line-height: 12px; color: var(--ink-muted); text-align: right; font-variant-numeric: tabular-nums; transform: translateY(-6px); }
+.vendite-colonne, .vendite-ore {
+  display: grid; grid-template-columns: repeat(var(--colonne), minmax(0, 1fr)); gap: 2px; align-items: end;
+  height: 200px; border-bottom: 1px solid var(--line-strong);
+  background: linear-gradient(to bottom, var(--line) 1px, transparent 1px) 0 0 / 100% 50%;
+}
+.vendite-ore { height: 140px; }
+.vendite-colonna { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; outline: none; cursor: default; }
+.vendite-colonna:hover, .vendite-colonna:focus-visible { background: var(--surface-tint); }
+.vendite-pila { display: flex; flex-direction: column; gap: 2px; max-width: 28px; width: 100%; margin: 0 auto; min-height: 0; }
+.vendite-pezzo { display: block; min-height: 2px; flex-basis: 0; }
+.vendite-pila .vendite-pezzo:first-child { border-radius: 4px 4px 0 0; }
+.vendite-pezzo--soci { background: var(--serie-soci); }
+.vendite-pezzo--altri { background: var(--serie-altri); }
+.vendite-x { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 12px; color: var(--ink-muted); white-space: nowrap; }
+.vendite-colonne { margin-bottom: 20px; }
+.vendite-ore { margin-bottom: 20px; }
+.vendite-tip {
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 3;
+  display: none; flex-direction: column; gap: 2px; min-width: 170px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none;
+}
+.vendite-tip span { display: flex; align-items: center; gap: var(--space-2); }
+.vendite-tip b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.vendite-colonna:first-child .vendite-tip, .vendite-colonna:nth-child(2) .vendite-tip { left: 0; transform: none; }
+.vendite-colonna:last-child .vendite-tip, .vendite-colonna:nth-last-child(2) .vendite-tip { left: auto; right: 0; transform: none; }
+.vendite-colonna:hover .vendite-tip, .vendite-colonna:focus-visible .vendite-tip { display: flex; }
+.vendite-tabella summary { cursor: pointer; }
+.vendite-tabella[open] summary { margin-bottom: var(--space-2); }
+.vendite-tabella .admin-table-wrap { max-height: 320px; overflow-y: auto; }
+
+.vendite-negozi td:first-child { min-width: 140px; }
+.vendite-negozio { display: block; }
+.vendite-barretta { display: block; height: 6px; margin-top: 4px; border-radius: 0 3px 3px 0; background: var(--serie-soci); min-width: 2px; }
+
+/* ---------- Panoramica: brand e categorie ---------- */
+.vendite {
+  --serie-3: #3d6fc4;
+  --serie-4: #b0457a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vendite { --serie-3: #5b8fe0; --serie-4: #cf6a9c; }
+}
+:root[data-theme="dark"] .vendite { --serie-3: #5b8fe0; --serie-4: #cf6a9c; }
+.confronto-c0 { --c: var(--serie-soci); }
+.confronto-c1 { --c: var(--serie-altri); }
+.confronto-c2 { --c: var(--serie-3); }
+.confronto-c3 { --c: var(--serie-4); }
+.vendite-chip[class*="confronto-c"] { background: var(--c); }
+
+.gruppi-filtri { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.gruppi-campo { display: flex; flex-direction: column; gap: var(--space-1); }
+.gruppi-campo select { min-width: 180px; }
+.gruppi-avviso { margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--accent-surface); color: var(--ink); }
+.gruppi-tabella td:nth-child(2) { min-width: 160px; }
+.gruppi-spunta { width: 1%; text-align: center; }
+.gruppi-spunta input { width: 18px; height: 18px; accent-color: var(--verde-700); }
+
+.confronto { display: flex; flex-direction: column; gap: var(--space-3); }
+.confronto .vendite-legenda { flex-wrap: wrap; }
+.confronto-assi { height: 220px; }
+.confronto-area { position: relative; height: 220px; margin-bottom: 24px; border-bottom: 1px solid var(--line-strong); touch-action: pan-y; }
+.confronto-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.confronto-griglia { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.confronto-croce { stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.confronto-linea { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.confronto-punto { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+.confronto-tip { display: flex; top: 0; bottom: auto; transform: translateX(12px); }
+.confronto-tip.is-sinistra { transform: translateX(calc(-100% - 12px)); }
+.confronto-x { position: absolute; left: 0; right: 0; top: calc(100% + 4px); height: 14px; }
+.confronto-x span { position: absolute; transform: translateX(-50%); font-size: 11px; line-height: 12px; color: var(--ink-muted); white-space: nowrap; }
+.confronto-x span:first-child { transform: none; }
