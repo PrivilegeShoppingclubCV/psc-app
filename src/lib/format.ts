@@ -19,3 +19,9 @@ export const formatDataOra = (iso: string) => {
 /** 5 → "1 punto ogni 5 € spesi"; 1 → "1 punto ogni euro speso". */
 export const formatRegolaPunti = (euroPerPunto: number) =>
   euroPerPunto === 1 ? "1 punto ogni euro speso" : `1 punto ogni ${numero.format(euroPerPunto)} € spesi`;
+
+/** Sotto questa differenza tra cartellino e prezzo tesserati lo sconto non si mostra (20,00 → 19,99). */
+export const SCONTO_MINIMO_EURO = 0.05;
+/** Vero se il prezzo tesserati è più basso del cartellino di più di 5 centesimi. */
+export const haSconto = (listino: number | null, soci: number | null): boolean =>
+  listino !== null && soci !== null && listino - soci > SCONTO_MINIMO_EURO + 1e-9;

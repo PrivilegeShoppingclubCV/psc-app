@@ -2,6 +2,7 @@
 // Finché Supabase non è configurato restituiscono i dati finti di mock-data.ts,
 // così le anteprime senza chiavi continuano a funzionare.
 
+import { haSconto } from "./format";
 import { euroPerPunto, negoziAttivi, premiAttivi } from "./pubblico";
 import { cache } from "react";
 import * as mock from "./mock-data";
@@ -343,7 +344,7 @@ function daProdotto(supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>
     nome: p.descrizione,
     dettaglio: [p.colore, p.taglia].filter(Boolean).join(" · ") || undefined,
     prezzoSoci: p.prezzo_soci,
-    prezzoListino: p.prezzo_listino !== null && p.prezzo_listino > p.prezzo_soci ? p.prezzo_listino : null,
+    prezzoListino: haSconto(p.prezzo_listino, p.prezzo_soci) ? p.prezzo_listino : null,
     scadenza: null,
     // I prodotti li vedono solo i soci: il bollino su ogni card sarebbe ripetitivo.
     soloTesserati: false,

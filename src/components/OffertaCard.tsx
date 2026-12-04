@@ -1,19 +1,21 @@
 import type { Offerta } from "@/lib/tipi";
 import { forma, getFormati, getTestiClub } from "@/lib/i18n";
+import { haSconto } from "@/lib/format";
 import { SchedaOfferta } from "./SchedaOfferta";
 
 /** Card di un'offerta (dello staff o un prodotto del magazzino) che apre la scheda del prodotto. */
 export async function OffertaCard({ o }: { o: Offerta }) {
   const f = await getFormati();
   const t = (await getTestiClub()).offerte;
-  const conSconto = o.prezzoSoci !== null && o.prezzoListino !== null && o.prezzoListino > o.prezzoSoci;
+  // Uno sconto di pochi centesimi (20,00 → 19,99) non si mostra: niente cartellino barrato né percentuale.
+  const conSconto = haSconto(o.prezzoListino, o.prezzoSoci);
   const sconto = conSconto ? Math.round((1 - o.prezzoSoci! / o.prezzoListino!) * 100) : 0;
   return (
     <SchedaOfferta
       o={o}
       v={{
         soci: o.prezzoSoci !== null ? f.euro(o.prezzoSoci) : null,
-        listino: o.prezzoListino !== null ? f.euro(o.prezzoListino) : null,
+        listino: conSconto ? f.euro(o.prezzoListino!) : null,
         sconto,
         fino: o.scadenza ? forma(t.finoAl, { data: f.data(o.scadenza) }) : null,
       }}
