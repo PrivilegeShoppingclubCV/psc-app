@@ -241,3 +241,10 @@ a.admin-stat:hover { border-color: var(--ink); }
 .confronto-x { position: absolute; left: 0; right: 0; top: calc(100% + 4px); height: 14px; }
 .confronto-x span { position: absolute; transform: translateX(-50%); font-size: 11px; line-height: 12px; color: var(--ink-muted); white-space: nowrap; }
 .confronto-x span:first-child { transform: none; }
+
+/* ---------- Panoramica: tab Utilizzo app / Vendite ---------- */
+.panoramica-tab { display: flex; gap: var(--space-6); border-bottom: 1px solid var(--line); }
+.panoramica-tab a { padding: var(--space-2) 0 var(--space-3); margin-bottom: -1px; border-bottom: 3px solid transparent; color: var(--ink-muted); text-decoration: none; font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; }
+.panoramica-tab a:hover { color: var(--ink); }
+.panoramica-tab a.is-active { color: var(--ink); border-bottom-color: var(--surface-brand); font-weight: 700; }
+.panoramica-tab a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
