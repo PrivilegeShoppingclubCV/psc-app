@@ -7,12 +7,14 @@ import { Barcode } from "./Barcode";
 import { IconChiudi, IconTessera } from "./Icons";
 import { Tessera } from "./Tessera";
 import { forma, useTesti } from "@/lib/i18n/client";
+import { registraUtilizzo } from "@/lib/utilizzo";
 
 type WakeLock = { release: () => Promise<void> };
 
 /**
  * Bottone "Apri tessera" + pannello a schermo intero con il codice a barre.
- * Non fa richieste di rete: con il service worker funziona anche offline.
+ * Funziona anche offline (service worker): l'unica richiesta è la statistica
+ * «tessera mostrata», che se non c'è rete si perde senza disturbare.
  */
 export function ApriTessera({ socio }: { socio: Socio }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -26,6 +28,7 @@ export function ApriTessera({ socio }: { socio: Socio }) {
 
   const apri = async () => {
     dialog.current?.showModal();
+    registraUtilizzo("tessera");
     // Tiene lo schermo acceso mentre la cassa legge il codice, dove il browser lo permette.
     try {
       const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<WakeLock> } };

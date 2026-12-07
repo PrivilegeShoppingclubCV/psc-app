@@ -42,6 +42,7 @@ export function BrandCategorie({ dati, periodo, per, categoria, confronta, error
 
   const filtri = (
     <form method="get" action="/admin" className="gruppi-filtri" id="gruppi-form">
+      <input type="hidden" name="vista" value="vendite" />
       {periodo.chiave !== "30" && <input type="hidden" name="periodo" value={periodo.chiave} />}
       <label className="gruppi-campo">
         <span className="t-caption">Raggruppa per</span>

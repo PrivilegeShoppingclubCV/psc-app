@@ -43,7 +43,7 @@ const medio = (t: Totali) => (n(t.scontrini) ? n(t.vendite_lorde) / n(t.scontrin
 const quota = (t: Totali) => (n(t.incasso) > 0 ? n(t.incasso_soci) / n(t.incasso) : 0);
 
 /** "+12%" / "−5%" rispetto al periodo prima; null se prima non c'era niente. */
-function variazione(ora: number, prima: number) {
+export function variazione(ora: number, prima: number) {
   if (!prima) return null;
   const d = (ora - prima) / Math.abs(prima);
   if (Math.abs(d) < 0.005) return { testo: "uguale", verso: 0 };
@@ -72,13 +72,13 @@ function barre(a: Andamento, periodo: Periodo): Barra[] {
 }
 
 /** Un valore "tondo" sopra il massimo, per la riga in cima al grafico. */
-function tetto(max: number) {
+export function tetto(max: number) {
   if (max <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(max));
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => v >= max) ?? max;
 }
 
-function Indicatore({ label, valore, ora, prima, nota }: { label: string; valore: string; ora: number; prima: number; nota?: string }) {
+export function Indicatore({ label, valore, ora, prima, nota }: { label: string; valore: string; ora: number; prima: number; nota?: string }) {
   const v = variazione(ora, prima);
   return (
     <div className="admin-stat">
@@ -95,7 +95,7 @@ export function AndamentoVendite({ dati, periodo, errore }: { dati: Andamento | 
   const scelta = (
     <nav className="vendite-periodi" aria-label="Periodo">
       {PERIODI.map((p) => (
-        <Link key={p.chiave} href={p.chiave === "30" ? "/admin" : `/admin?periodo=${p.chiave}`}
+        <Link key={p.chiave} href={p.chiave === "30" ? "/admin?vista=vendite" : `/admin?vista=vendite&periodo=${p.chiave}`}
           className={p.chiave === periodo.chiave ? "is-active" : undefined}
           aria-current={p.chiave === periodo.chiave ? "true" : undefined} scroll={false}>
           {p.etichetta}

@@ -3,6 +3,12 @@ import { dataOra } from "@/lib/admin/form";
 import { richiediAdmin } from "@/lib/admin/sessione";
 import { AndamentoVendite, PERIODI, type Andamento } from "@/components/admin/AndamentoVendite";
 import { BrandCategorie, RAGGRUPPAMENTI, type Gruppi, type Raggruppamento } from "@/components/admin/BrandCategorie";
+import { UtilizzoApp, type Utilizzo } from "@/components/admin/UtilizzoApp";
+
+const VISTE = [
+  { chiave: "utilizzo", etichetta: "Utilizzo app" },
+  { chiave: "vendite", etichetta: "Vendite" },
+] as const;
 
 /** Oggi a Roma come AAAA-MM-GG, e lo stesso giorno spostato di n giorni. */
 function giornoRoma(spostamento = 0) {
@@ -16,6 +22,7 @@ export default async function Panoramica({ searchParams }: { searchParams: Promi
   const { supabase } = await richiediAdmin();
   const adesso = new Date().toISOString();
   const q = await searchParams;
+  const vista = q.vista === "vendite" ? "vendite" : "utilizzo";
   const periodo = PERIODI.find((p) => p.chiave === q.periodo) ?? PERIODI[1];
   const per: Raggruppamento = RAGGRUPPAMENTI.find((r) => r.chiave === q.per)?.chiave ?? "marca";
   const categoria = per !== "categoria" && typeof q.cat === "string" && q.cat ? q.cat : null;
@@ -23,9 +30,13 @@ export default async function Panoramica({ searchParams }: { searchParams: Promi
   const dal = giornoRoma(1 - periodo.giorni);
   const al = giornoRoma();
 
-  const [vendite, gruppi, soci, conApp, offerteInCorso, bozze, attesa, importi] = await Promise.all([
-    supabase.rpc("admin_andamento_vendite", { p_dal: dal, p_al: al }),
-    supabase.rpc("admin_vendite_gruppi", { p_dal: dal, p_al: al, p_per: per, p_categoria: categoria, p_confronta: confronta.length ? confronta : null }),
+  const nessuno = Promise.resolve({ data: null, error: null });
+  const [utilizzo, vendite, gruppi, soci, conApp, offerteInCorso, bozze, attesa, importi] = await Promise.all([
+    vista === "utilizzo" ? supabase.rpc("admin_utilizzo_app", { p_dal: dal, p_al: al }) : nessuno,
+    vista === "vendite" ? supabase.rpc("admin_andamento_vendite", { p_dal: dal, p_al: al }) : nessuno,
+    vista === "vendite"
+      ? supabase.rpc("admin_vendite_gruppi", { p_dal: dal, p_al: al, p_per: per, p_categoria: categoria, p_confronta: confronta.length ? confronta : null })
+      : nessuno,
     supabase.from("soci").select("id", { count: "exact", head: true }).eq("stato", "attivo"),
     supabase.from("soci").select("id", { count: "exact", head: true }).eq("stato", "attivo").not("user_id", "is", null),
     supabase.from("offerte").select("id", { count: "exact", head: true })
@@ -52,11 +63,33 @@ export default async function Panoramica({ searchParams }: { searchParams: Promi
         <Link href="/admin/offerte/nuova" className="psc-btn psc-btn--primary">Nuova offerta</Link>
       </div>
 
-      <AndamentoVendite dati={(vendite.data as Andamento | null) ?? null} periodo={periodo}
-        errore={vendite.error ? "Non riesco a leggere l'andamento delle vendite." : undefined} />
+      <nav className="panoramica-tab" aria-label="Sezioni della panoramica">
+        {VISTE.map((v) => {
+          const parametri = new URLSearchParams();
+          if (v.chiave === "vendite") parametri.set("vista", "vendite");
+          if (periodo.chiave !== "30") parametri.set("periodo", periodo.chiave);
+          const qs = parametri.toString();
+          return (
+            <Link key={v.chiave} href={qs ? `/admin?${qs}` : "/admin"} scroll={false}
+              className={v.chiave === vista ? "is-active" : undefined} aria-current={v.chiave === vista ? "page" : undefined}>
+              {v.etichetta}
+            </Link>
+          );
+        })}
+      </nav>
 
-      <BrandCategorie dati={(gruppi.data as Gruppi | null) ?? null} periodo={periodo} per={per}
-        categoria={categoria} confronta={confronta} errore={Boolean(gruppi.error)} />
+      {vista === "utilizzo" ? (
+        <UtilizzoApp dati={(utilizzo.data as Utilizzo | null) ?? null} periodo={periodo}
+          errore={utilizzo.error ? "Non riesco a leggere l'utilizzo dell'app." : undefined} />
+      ) : (
+        <>
+          <AndamentoVendite dati={(vendite.data as Andamento | null) ?? null} periodo={periodo}
+            errore={vendite.error ? "Non riesco a leggere l'andamento delle vendite." : undefined} />
+
+          <BrandCategorie dati={(gruppi.data as Gruppi | null) ?? null} periodo={periodo} per={per}
+            categoria={categoria} confronta={confronta} errore={Boolean(gruppi.error)} />
+        </>
+      )}
 
       <div className="admin-stats">
         {stat.map((s) => (
