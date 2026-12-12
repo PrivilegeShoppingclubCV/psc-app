@@ -106,6 +106,8 @@ export interface Offerta {
   nome: string;
   prezzoSoci: number | null;
   prezzoListino: number | null;
+  /** Prezzo tesserati senza promo, quando prezzoSoci è il prezzo promo della newsletter. */
+  prezzoPrima?: number;
   /** Per le offerte senza prezzo: "-30%", "2x1". */
   etichetta?: string;
   /** Fine validità; assente se l'offerta non scade. */

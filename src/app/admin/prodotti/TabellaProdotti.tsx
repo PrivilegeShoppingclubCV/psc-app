@@ -16,6 +16,9 @@ export type RigaProdotto = {
   disponibilita: number;
   prezzo_listino: number | null;
   prezzo_soci: number | null;
+  /** Prezzo promo del file e giorno della newsletter (dal quale il promo vale nell'app). */
+  prezzo_promo?: number | null;
+  data_newsletter?: string | null;
   valore_fermo: number;
   immagine_path: string | null;
 };
@@ -52,15 +55,23 @@ function fotoSulSito(p: RigaProdotto): boolean {
 const numero = (v: number | null) =>
   v === null || v === undefined ? "" : v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Il prezzo con cui il prodotto esce in newsletter: il promo, se c'è ed è più basso. */
+function prezzoNewsletter(p: RigaProdotto): number | null {
+  const promo = p.prezzo_promo ?? null;
+  return promo !== null && (p.prezzo_soci === null || promo < p.prezzo_soci) ? promo : p.prezzo_soci;
+}
+
 /**
  * Una riga per prodotto, 8 colonne separate da tab, come le righe copiate dal gestionale
  * che il box "Incolla prodotti" del generatore newsletter si aspetta:
  * EAN · codice · descrizione · pezzi · valore fermo · listino · tesserati · sconto.
+ * Con il prezzo promo, "tesserati" e lo sconto sono quelli del promo.
  */
 export function rigaNewsletter(p: RigaProdotto): string {
+  const prezzo = prezzoNewsletter(p);
   const sconto =
-    p.prezzo_listino && p.prezzo_soci !== null && p.prezzo_listino > p.prezzo_soci
-      ? `${numero((1 - p.prezzo_soci / p.prezzo_listino) * 100)}%`
+    p.prezzo_listino && prezzo !== null && p.prezzo_listino > prezzo
+      ? `${numero((1 - prezzo / p.prezzo_listino) * 100)}%`
       : "0%";
   const pulito = (s: string | null) => String(s ?? "").replace(/[\t\r\n]+/g, " ").trim();
   return [
@@ -69,8 +80,8 @@ export function rigaNewsletter(p: RigaProdotto): string {
     pulito(p.descrizione),
     String(p.disponibilita),
     `€ ${numero(p.valore_fermo)}`,
-    `€ ${numero(p.prezzo_listino ?? p.prezzo_soci)}`,
-    `€ ${numero(p.prezzo_soci)}`,
+    `€ ${numero(p.prezzo_listino ?? prezzo)}`,
+    `€ ${numero(prezzo)}`,
     sconto,
   ].join("\t");
 }
@@ -185,7 +196,14 @@ export function TabellaProdotti({ prodotti, fotoBucket }: { prodotti: RigaProdot
                 </td>
                 <td className="min">{p.ean}</td>
                 <td className="num">{p.disponibilita}</td>
-                <td className="num">{p.prezzo_soci !== null ? formatEuro(p.prezzo_soci) : "—"}</td>
+                <td className="num">
+                  {p.prezzo_soci !== null ? formatEuro(p.prezzo_soci) : "—"}
+                  {p.prezzo_promo != null && (
+                    <div className="t-caption">
+                      promo {formatEuro(p.prezzo_promo)}{p.data_newsletter ? ` dal ${p.data_newsletter.split("-").reverse().join("/")}` : ""}
+                    </div>
+                  )}
+                </td>
                 <td className="num">{formatEuro(p.valore_fermo)}</td>
               </tr>
             ))}

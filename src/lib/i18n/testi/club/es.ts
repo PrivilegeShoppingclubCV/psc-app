@@ -97,6 +97,7 @@ export const club: TestiClub = {
     chiudiScheda: "Cerrar la ficha",
     prezzoTesserati: "Precio socios",
     prezzoCartellino: "Precio de etiqueta",
+    prezzoSenzaPromo: "Precio socios sin promoción",
     sconto: "Descuento",
     risparmi: "ahorras {euro}",
     extraTitolo: "Además, para ti",

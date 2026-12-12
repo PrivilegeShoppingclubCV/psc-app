@@ -12,6 +12,7 @@ export interface TestiScheda {
   chiudi: string;
   prezzoTesserati: string;
   prezzoCartellino: string;
+  prezzoSenzaPromo: string;
   sconto: string;
   risparmi: string | null;
   extraTitolo: string;
@@ -22,6 +23,8 @@ export interface TestiScheda {
 export interface ValoriScheda {
   soci: string | null;
   listino: string | null;
+  /** Prezzo tesserati senza promo, se oggi vale il prezzo promo della newsletter. */
+  prima: string | null;
   /** Percentuale di sconto, 0 se non c'è. */
   sconto: number;
   fino: string | null;
@@ -91,7 +94,8 @@ export function SchedaOfferta({ o, v, t }: { o: Offerta; v: ValoriScheda; t: Tes
       {o.dettaglio && <span className="t-caption">{o.dettaglio}</span>}
       <div className="psc-price">
         {v.soci && <span className="psc-price__member">{v.soci}</span>}
-        {v.listino && <span className="psc-price__list">{v.listino}</span>}
+        {/* Con il promo, nella card si barra il prezzo tesserati normale; il cartellino resta nella scheda. */}
+        {(v.prima ?? v.listino) && <span className="psc-price__list">{v.prima ?? v.listino}</span>}
         {o.etichetta && <span className="psc-price__member">{o.etichetta}</span>}
         {v.fino && <span className="psc-price__label">{v.fino}</span>}
       </div>
@@ -128,6 +132,12 @@ export function SchedaOfferta({ o, v, t }: { o: Offerta; v: ValoriScheda; t: Tes
               <div className="scheda-prezzi__riga scheda-prezzi__riga--soci">
                 <dt>{t.prezzoTesserati}</dt>
                 <dd className="psc-price__member">{v.soci}</dd>
+              </div>
+            )}
+            {v.prima && (
+              <div className="scheda-prezzi__riga">
+                <dt>{t.prezzoSenzaPromo}</dt>
+                <dd className="psc-price__list">{v.prima}</dd>
               </div>
             )}
             {v.listino && (

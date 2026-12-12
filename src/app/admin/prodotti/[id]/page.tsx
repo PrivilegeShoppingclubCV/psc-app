@@ -52,6 +52,7 @@ export default async function SchedaProdotto({ params, searchParams }: {
             <dt>Pezzi</dt><dd>{p.disponibilita}</dd>
             <dt>Listino</dt><dd>{p.prezzo_listino !== null ? formatEuro(p.prezzo_listino) : "—"}</dd>
             <dt>Tesserati</dt><dd>{p.prezzo_soci !== null ? formatEuro(p.prezzo_soci) : "—"}</dd>
+            <dt>Promo</dt><dd>{p.prezzo_promo !== null ? `${formatEuro(p.prezzo_promo)}${p.data_newsletter ? ` dalla newsletter del ${data(p.data_newsletter)}` : ""}` : "—"}</dd>
             <dt>Valore fermo</dt><dd>{formatEuro(p.valore_fermo)}</dd>
             <dt>Scadenza</dt><dd>{[data(p.scadenza), data(p.scadenza_2), p.note_scadenza].filter(Boolean).join(" · ") || "—"}</dd>
             <dt>Categoria</dt><dd>{p.categoria ?? "—"}</dd>

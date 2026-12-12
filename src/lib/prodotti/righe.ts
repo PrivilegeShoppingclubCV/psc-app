@@ -23,6 +23,10 @@ export interface RigaProdotto {
   categoria: string | null;
   /** Data di arrivo nel gestionale: l'ultima colonna, dopo la categoria. */
   arrivato_il: string | null;
+  /** PREZZO PROMO del nuovo export: vale nell'app dal giorno della newsletter. */
+  prezzo_promo: number | null;
+  /** DATA NEWSLETTER: il giorno della newsletter in cui esce il prodotto. */
+  data_newsletter: string | null;
 }
 
 export interface Lettura {
@@ -34,7 +38,7 @@ export interface Lettura {
 }
 
 type Campo = "ean" | "sku" | "marca" | "descrizione" | "colore" | "taglia" | "disponibilita" | "prezzo_listino"
-  | "prezzo_soci" | "iva" | "note1" | "note2" | "tipo_6" | "tipo_7" | "categoria" | "arrivo";
+  | "prezzo_soci" | "iva" | "note1" | "note2" | "tipo_6" | "tipo_7" | "categoria" | "arrivo" | "promo" | "newsletter";
 
 // Ordine delle colonne del foglio di Daniele; ReadyPro è uguale ma senza "Valore fermo" (posizione 7).
 const COLONNE_EXCEL: (Campo | null)[] = ["ean", "marca", "sku", "descrizione", "colore", "taglia", "disponibilita", null,
@@ -46,6 +50,8 @@ const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,
 function campoDaTitolo(titolo: string): Campo | null {
   const t = norm(titolo);
   if (!t) return null;
+  if (t.includes("newsletter")) return "newsletter";
+  if (t.includes("promo")) return "promo";
   if (t.includes("ean")) return "ean";
   if (t.includes("sku")) return "sku";
   if (t.startsWith("marca")) return "marca";
@@ -54,10 +60,12 @@ function campoDaTitolo(titolo: string): Campo | null {
   if (t.includes("taglia") || t.startsWith("misura")) return "taglia";
   if (t.startsWith("disp")) return "disponibilita";
   if (t.includes("listino")) return "prezzo_listino";
-  if (t.includes("tesserat")) return "prezzo_soci";
+  // Nel nuovo export il prezzo tesserati si chiama "Prezzo Vendita Negozio Macs al Cliente".
+  if (t.includes("tesserat") || (t.startsWith("prezzo") && t.includes("vendita"))) return "prezzo_soci";
   if (t.startsWith("imposte") || t === "iva") return "iva";
-  if (t.startsWith("note 2")) return "note2";
-  if (t.startsWith("note 1") || t.startsWith("scadenza")) return "note1";
+  // Le note del gestionale: "Note 1/2" nel foglio, "Campo libero 1/2 ( Scadenza )" nel nuovo export.
+  if (t.startsWith("note 2") || t.startsWith("campo libero 2")) return "note2";
+  if (t.startsWith("note 1") || t.startsWith("campo libero 1") || t.startsWith("scadenza")) return "note1";
   if (t === "tipo 6") return "tipo_6";
   if (t === "tipo 7") return "tipo_7";
   if (t.startsWith("categoria")) return "categoria";
@@ -147,6 +155,10 @@ export function leggiRighe(testo: string): Lettura {
     const prezzoListino = leggiNumero(v.prezzo_listino ?? "");
     const prezzoSoci = leggiNumero(v.prezzo_soci ?? "");
     const iva = leggiNumero(v.iva ?? "");
+    // Il promo è una formula in Excel (es. 4,99 × 0,8 = 3,992): si tiene al centesimo.
+    // Vuoto, "-" o zero = nessun promo, senza scartare la riga.
+    const promo = leggiNumero(v.promo ?? "");
+    const prezzoPromo = promo !== null && promo > 0 ? Math.round(promo * 100) / 100 : null;
     if (Number.isNaN(disponibilita)) { errori.push({ riga: numero, motivo: `Pezzi non numerici: "${v.disponibilita}" (EAN ${ean})` }); continue; }
     if (Number.isNaN(prezzoListino) || Number.isNaN(prezzoSoci)) { errori.push({ riga: numero, motivo: `Prezzo non numerico (EAN ${ean})` }); continue; }
 
@@ -174,6 +186,8 @@ export function leggiRighe(testo: string): Lettura {
       tipo_7: testoONull("tipo_7"),
       categoria: testoONull("categoria"),
       arrivato_il: v.arrivo ? leggiData(v.arrivo) : null,
+      prezzo_promo: prezzoPromo,
+      data_newsletter: v.newsletter ? leggiData(v.newsletter) : null,
     };
     // Lo stesso EAN due volte: vale l'ultima riga.
     const prima = perEan.get(ean);

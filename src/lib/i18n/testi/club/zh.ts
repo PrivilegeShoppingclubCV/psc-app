@@ -98,6 +98,7 @@ export const club: TestiClub = {
     chiudiScheda: "关闭商品详情",
     prezzoTesserati: "会员价",
     prezzoCartellino: "标签价",
+    prezzoSenzaPromo: "非促销会员价",
     sconto: "折扣",
     risparmi: "节省 {euro}",
     extraTitolo: "额外福利",

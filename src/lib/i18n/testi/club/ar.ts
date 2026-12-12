@@ -97,6 +97,7 @@ export const club: TestiClub = {
     chiudiScheda: "أغلق البطاقة",
     prezzoTesserati: "سعر الأعضاء",
     prezzoCartellino: "السعر على الملصق",
+    prezzoSenzaPromo: "سعر الأعضاء بدون العرض",
     sconto: "الخصم",
     risparmi: "توفّر {euro}",
     extraTitolo: "مزايا إضافية لك",
