@@ -5,7 +5,7 @@ import { Esito } from "@/components/admin/Esito";
 import { dataBreve, urlBucket } from "@/lib/admin/form";
 import { richiediAdmin } from "@/lib/admin/sessione";
 import { formatEuro } from "@/lib/format";
-import { rigeneraVetrina } from "./azioni";
+import { rigeneraVetrina, salvaPromoUscita } from "./azioni";
 import { urlImmagine } from "@/lib/foto-sito";
 import { PrendiFotoSito } from "./PrendiFotoSito";
 import { TabellaProdotti, type RigaProdotto } from "./TabellaProdotti";
@@ -28,7 +28,8 @@ export default async function Prodotti({ searchParams }: { searchParams: Promise
   const filtro = param(q.filtro);
   const pagina = Math.max(1, Number(param(q.pagina)) || 1);
   // Una newsletter (data AAAA-MM-GG) mostra tutti i suoi prodotti in una pagina, per sceglierli insieme.
-  const newsletter = /^\d{4}-\d{2}-\d{2}$/.test(param(q.newsletter)) ? param(q.newsletter) : "";
+  // "senza" = i prodotti con prezzo promo ma senza data newsletter.
+  const newsletter = /^\d{4}-\d{2}-\d{2}$/.test(param(q.newsletter)) || param(q.newsletter) === "senza" ? param(q.newsletter) : "";
   const perPagina = newsletter ? 500 : PER_PAGINA;
   const { supabase } = await richiediAdmin();
 
@@ -38,7 +39,8 @@ export default async function Prodotti({ searchParams }: { searchParams: Promise
     .order(filtro === "offerta" ? "punteggio" : "valore_fermo", { ascending: false })
     .order("ean")
     .range((pagina - 1) * perPagina, pagina * perPagina - 1);
-  if (newsletter) query = query.eq("data_newsletter", newsletter);
+  if (newsletter === "senza") query = query.is("data_newsletter", null).not("prezzo_promo", "is", null);
+  else if (newsletter) query = query.eq("data_newsletter", newsletter);
   for (const parola of cerca.replace(/[,()*%\\]/g, " ").split(/\s+/).filter(Boolean)) {
     query = query.or(["ean", "marca", "descrizione", "categoria"].map((c) => `${c}.ilike.%${parola}%`).join(","));
   }
@@ -48,14 +50,27 @@ export default async function Prodotti({ searchParams }: { searchParams: Promise
   if (filtro === "nascosti") query = query.eq("nascosto", true);
   if (filtro === "esauriti") query = query.lte("disponibilita", 0);
 
-  const [{ data: prodotti, count, error }, vetrina, staff, ultimo, uscite] = await Promise.all([
+  const [{ data: prodotti, count, error }, vetrina, staff, ultimo, uscite, senzaData, promoUscita] = await Promise.all([
     query,
     supabase.rpc("vetrina_del_giorno"),
     supabase.from("offerte").select("id", { count: "exact", head: true })
       .eq("pubblicata", true).lte("valida_dal", new Date().toISOString()).or(`valida_al.is.null,valida_al.gt.${new Date().toISOString()}`),
     supabase.from("prodotti").select("importato_il").order("importato_il", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     supabase.from("prodotti").select("data_newsletter").not("data_newsletter", "is", null).limit(5000),
+    supabase.from("prodotti").select("id", { count: "exact", head: true }).is("data_newsletter", null).not("prezzo_promo", "is", null),
+    newsletter
+      ? supabase.from("promo_uscite").select("inizio, fine").eq("chiave", newsletter).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
+  const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const date = (promoUscita.data ?? null) as { inizio: string | null; fine: string | null } | null;
+  const inizioPromo = date?.inizio ?? (newsletter === "senza" ? null : newsletter);
+  const finePromo = date?.fine ?? null;
+  const statoPromo = finePromo && finePromo < oggi
+    ? `chiuso: è finito il ${finePromo.split("-").reverse().join("/")}`
+    : inizioPromo && inizioPromo > oggi
+      ? `programmato: parte il ${inizioPromo.split("-").reverse().join("/")}${finePromo ? ` e finisce il ${finePromo.split("-").reverse().join("/")}` : ""}`
+      : `attivo${finePromo ? ` fino al ${finePromo.split("-").reverse().join("/")} compreso` : ", finché resta nel file"}`;
   // Le newsletter del file importato, con quanti prodotti ha ciascuna (dalla più recente).
   const perData = new Map<string, number>();
   for (const r of (uscite.data ?? []) as { data_newsletter: string }[]) perData.set(r.data_newsletter, (perData.get(r.data_newsletter) ?? 0) + 1);
@@ -129,7 +144,7 @@ export default async function Prodotti({ searchParams }: { searchParams: Promise
           <Link key={f.value} href={link({ filtro: f.value, pagina: 1 })} className={filtro === f.value ? "is-active" : undefined}>{f.label}</Link>
         ))}
       </nav>
-      {newsletters.length > 0 && (
+      {(newsletters.length > 0 || (senzaData.count ?? 0) > 0) && (
         <nav className="admin-nav" aria-label="Prodotti di una newsletter">
           <Link href={link({ newsletter: "", pagina: 1 })} className={newsletter ? undefined : "is-active"}>Tutte le date</Link>
           {newsletters.map(([d, n]) => (
@@ -137,14 +152,39 @@ export default async function Prodotti({ searchParams }: { searchParams: Promise
               Newsletter {giorno(d)} ({n})
             </Link>
           ))}
+          {(senzaData.count ?? 0) > 0 && (
+            <Link href={link({ newsletter: "senza", pagina: 1 })} className={newsletter === "senza" ? "is-active" : undefined}>
+              Promo senza data ({senzaData.count})
+            </Link>
+          )}
         </nav>
       )}
       {newsletter && (
-        <p className="t-caption">
-          Prodotti della newsletter del {giorno(newsletter)} (DATA NEWSLETTER del file), tutti in questa pagina: con la spunta in alto
-          li scegli insieme e «Esporta per newsletter» li copia già con il prezzo promo. Si possono scegliere solo quelli con la foto sul sito.
-          Nell&apos;app il prezzo promo vale da questo giorno.
-        </p>
+        <section className="admin-card">
+          <h2 className="t-title">{newsletter === "senza" ? "Promo senza data newsletter" : `Promo della newsletter del ${giorno(newsletter)}`}</h2>
+          <p>Nell&apos;app il prezzo promo è <strong>{statoPromo}</strong>.</p>
+          <form action={salvaPromoUscita} className="admin-azioni">
+            <input type="hidden" name="chiave" value={newsletter} />
+            <div className="psc-field">
+              <label className="psc-field__label" htmlFor="inizio">Primo giorno</label>
+              <input id="inizio" name="inizio" type="date" className="psc-field__input" defaultValue={inizioPromo ?? ""} />
+            </div>
+            <div className="psc-field">
+              <label className="psc-field__label" htmlFor="fine">Ultimo giorno (vuoto = finché è nel file)</label>
+              <input id="fine" name="fine" type="date" className="psc-field__input" defaultValue={finePromo ?? ""} />
+            </div>
+            <button type="submit" name="azione" value="salva" className="psc-btn psc-btn--primary admin-btn--small">Salva date</button>
+            {finePromo && finePromo < oggi
+              ? <button type="submit" name="azione" value="riapri" className="psc-btn psc-btn--secondary admin-btn--small">Riapri il promo</button>
+              : <button type="submit" name="azione" value="chiudi" className="psc-btn psc-btn--secondary admin-btn--small">Chiudi il promo ora</button>}
+          </form>
+          <p className="t-caption">
+            Le date valgono per tutti i prodotti {newsletter === "senza" ? "con promo ma senza data newsletter" : "di questa newsletter"} e restano anche
+            dopo un nuovo import. Il primo giorno parte dalla data del file; un prodotto che esce dal file, o perde il promo, torna subito al prezzo normale.
+            Tutti i prodotti sono in questa pagina: con la spunta in alto li scegli insieme e «Esporta per newsletter» li copia già con il prezzo promo
+            (si possono scegliere solo quelli con la foto sul sito).
+          </p>
+        </section>
       )}
       <p className="t-caption">
         {count ?? 0} prodotti, dal valore fermo più alto{filtro === "senza_foto" ? ": sono le foto più utili da fare per prime" : ""}.

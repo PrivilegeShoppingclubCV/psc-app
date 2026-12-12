@@ -336,6 +336,8 @@ interface ProdottoDb {
   immagine_path: string;
   /** Promo valido oggi (dal giorno della newsletter), già filtrato dal database. */
   prezzo_promo?: number | null;
+  /** Ultimo giorno del promo, se nel pannello è stata messa una fine. */
+  promo_fino_al?: string | null;
 }
 
 function daProdotto(supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>>>, p: ProdottoDb): Offerta {
@@ -351,7 +353,8 @@ function daProdotto(supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>
     prezzoSoci: soci,
     prezzoListino: haSconto(p.prezzo_listino, soci) ? p.prezzo_listino : null,
     prezzoPrima: promo !== null ? p.prezzo_soci : undefined,
-    scadenza: null,
+    // «Fino al» sulla card: l'ultimo giorno del promo, a fine giornata.
+    scadenza: promo !== null && p.promo_fino_al ? `${p.promo_fino_al}T23:59:59` : null,
     // I prodotti li vedono solo i soci: il bollino su ogni card sarebbe ripetitivo.
     soloTesserati: false,
     // Foto dal sito (URL completo) o dal bucket "prodotti".
@@ -407,7 +410,7 @@ export async function getCatalogo(pagina: number, cerca: string): Promise<{ prod
   if (!supabase) return { prodotti: [], totale: 0 };
   let query = supabase
     .from("prodotti_in_offerta")
-    .select("id, marca, descrizione, colore, taglia, prezzo_listino, prezzo_soci, prezzo_promo, immagine_path", { count: "exact" })
+    .select("id, marca, descrizione, colore, taglia, prezzo_listino, prezzo_soci, prezzo_promo, promo_fino_al, immagine_path", { count: "exact" })
     .order("punteggio", { ascending: false })
     .order("ean")
     .range((pagina - 1) * PRODOTTI_PER_PAGINA, pagina * PRODOTTI_PER_PAGINA - 1);
