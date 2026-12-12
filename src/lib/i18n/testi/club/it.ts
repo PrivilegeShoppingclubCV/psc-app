@@ -99,6 +99,7 @@ export const club = {
     chiudiScheda: "Chiudi la scheda",
     prezzoTesserati: "Prezzo tesserati",
     prezzoCartellino: "Prezzo di cartellino",
+    prezzoSenzaPromo: "Prezzo tesserati senza promo",
     sconto: "Sconto",
     risparmi: "risparmi {euro}",
     extraTitolo: "In più per te",

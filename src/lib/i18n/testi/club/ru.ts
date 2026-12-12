@@ -97,6 +97,7 @@ export const club: TestiClub = {
     chiudiScheda: "Закрыть карточку",
     prezzoTesserati: "Цена для участников",
     prezzoCartellino: "Цена на ценнике",
+    prezzoSenzaPromo: "Цена для участников без акции",
     sconto: "Скидка",
     risparmi: "экономия {euro}",
     extraTitolo: "Дополнительно для вас",

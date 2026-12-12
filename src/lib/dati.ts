@@ -334,18 +334,27 @@ interface ProdottoDb {
   prezzo_listino: number | null;
   prezzo_soci: number;
   immagine_path: string;
+  /** Promo valido oggi (dal giorno della newsletter), già filtrato dal database. */
+  prezzo_promo?: number | null;
+  /** Ultimo giorno del promo, se nel pannello è stata messa una fine. */
+  promo_fino_al?: string | null;
 }
 
 function daProdotto(supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>>>, p: ProdottoDb): Offerta {
+  // Con il promo attivo il prezzo tesserati è il promo, e quello normale si mostra barrato.
+  const promo = p.prezzo_promo !== null && p.prezzo_promo !== undefined && p.prezzo_promo < p.prezzo_soci ? Number(p.prezzo_promo) : null;
+  const soci = promo ?? p.prezzo_soci;
   return {
     id: p.id,
     tipo: "prodotto",
     marca: p.marca ?? "",
     nome: p.descrizione,
     dettaglio: [p.colore, p.taglia].filter(Boolean).join(" · ") || undefined,
-    prezzoSoci: p.prezzo_soci,
-    prezzoListino: haSconto(p.prezzo_listino, p.prezzo_soci) ? p.prezzo_listino : null,
-    scadenza: null,
+    prezzoSoci: soci,
+    prezzoListino: haSconto(p.prezzo_listino, soci) ? p.prezzo_listino : null,
+    prezzoPrima: promo !== null ? p.prezzo_soci : undefined,
+    // «Fino al» sulla card: l'ultimo giorno del promo, a fine giornata.
+    scadenza: promo !== null && p.promo_fino_al ? `${p.promo_fino_al}T23:59:59` : null,
     // I prodotti li vedono solo i soci: il bollino su ogni card sarebbe ripetitivo.
     soloTesserati: false,
     // Foto dal sito (URL completo) o dal bucket "prodotti".
@@ -401,7 +410,7 @@ export async function getCatalogo(pagina: number, cerca: string): Promise<{ prod
   if (!supabase) return { prodotti: [], totale: 0 };
   let query = supabase
     .from("prodotti_in_offerta")
-    .select("id, marca, descrizione, colore, taglia, prezzo_listino, prezzo_soci, immagine_path", { count: "exact" })
+    .select("id, marca, descrizione, colore, taglia, prezzo_listino, prezzo_soci, prezzo_promo, promo_fino_al, immagine_path", { count: "exact" })
     .order("punteggio", { ascending: false })
     .order("ean")
     .range((pagina - 1) * PRODOTTI_PER_PAGINA, pagina * PRODOTTI_PER_PAGINA - 1);

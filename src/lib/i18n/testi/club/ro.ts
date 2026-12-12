@@ -97,6 +97,7 @@ export const club: TestiClub = {
     chiudiScheda: "Închide fișa",
     prezzoTesserati: "Preț membri",
     prezzoCartellino: "Preț de etichetă",
+    prezzoSenzaPromo: "Preț membri fără promoție",
     sconto: "Reducere",
     risparmi: "economisești {euro}",
     extraTitolo: "În plus pentru tine",

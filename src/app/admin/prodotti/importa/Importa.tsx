@@ -57,6 +57,8 @@ export function Importa() {
           (giorni dall&apos;ultimo invio, percentuale ricalcolata, …) vengono ignorate; il valore fermo lo ricalcola l&apos;app.
           I prodotti si riconoscono dal codice EAN: reincollare aggiorna pezzi e prezzi senza toccare le foto.
           L&apos;ultima colonna, dopo la categoria, è la data di arrivo nel gestionale: serve per «Ultimi arrivi».
+          Con l&apos;export nuovo (con i titoli) si leggono anche PREZZO PROMO e DATA NEWSLETTER: nell&apos;app il promo vale
+          dal giorno della newsletter finché resta nel file.
         </p>
         <textarea
           className="psc-field__input admin-textarea admin-incolla"
@@ -81,6 +83,7 @@ export function Importa() {
             Letti con {FORMATI[lettura.formato]}.
             {lettura.duplicati > 0 && ` ${lettura.duplicati} righe con un EAN già presente: vale l'ultima.`}
             {lettura.errori.length > 0 && ` ${lettura.errori.length} righe scartate.`}
+            {lettura.formato === "titoli" && ` ${lettura.righe.filter((r) => r.prezzo_promo !== null).length} con prezzo promo, ${lettura.righe.filter((r) => r.data_newsletter).length} con data newsletter.`}
           </p>
           {lettura.errori.length > 0 && (
             <ul className="notice notice--errore admin-errori">
@@ -92,7 +95,7 @@ export function Importa() {
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
-                  <tr><th>EAN</th><th>Prodotto</th><th className="num">Pezzi</th><th className="num">Listino</th><th className="num">Tesserati</th><th className="num">Valore fermo</th><th>Scadenza</th></tr>
+                  <tr><th>EAN</th><th>Prodotto</th><th className="num">Pezzi</th><th className="num">Listino</th><th className="num">Tesserati</th><th className="num">Valore fermo</th><th className="num">Promo</th><th>Scadenza</th></tr>
                 </thead>
                 <tbody>
                   {lettura.righe.slice(0, 8).map((r) => (
@@ -103,6 +106,7 @@ export function Importa() {
                       <td className="num">{euro(r.prezzo_listino)}</td>
                       <td className="num">{euro(r.prezzo_soci)}</td>
                       <td className="num">{euro(Math.max(r.disponibilita, 0) * (r.prezzo_soci ?? 0))}</td>
+                      <td className="num">{r.prezzo_promo !== null ? euro(r.prezzo_promo) : "—"}{r.data_newsletter && <div className="t-caption">dal {r.data_newsletter.split("-").reverse().join("/")}</div>}</td>
                       <td className="min">{r.scadenza ? r.scadenza.split("-").reverse().join("/") : r.note_scadenza ?? "—"}</td>
                     </tr>
                   ))}
