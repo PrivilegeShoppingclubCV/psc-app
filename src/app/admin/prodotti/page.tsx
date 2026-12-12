@@ -8,6 +8,7 @@ import { formatEuro } from "@/lib/format";
 import { rigeneraVetrina, salvaPromoUscita } from "./azioni";
 import { urlImmagine } from "@/lib/foto-sito";
 import { PrendiFotoSito } from "./PrendiFotoSito";
+import { CopiaEanSenzaFoto } from "./CopiaEanSenzaFoto";
 import { TabellaProdotti, type RigaProdotto } from "./TabellaProdotti";
 
 export const metadata: Metadata = { title: "Prodotti" };
@@ -94,6 +95,7 @@ export default async function Prodotti({ searchParams }: { searchParams: Promise
         </div>
         <div className="admin-azioni">
           <PrendiFotoSito />
+          <CopiaEanSenzaFoto cerca={cerca} newsletter={newsletter} />
           <Link href="/admin/prodotti/foto" className="psc-btn psc-btn--secondary">Carica foto</Link>
           <Link href="/admin/prodotti/importa" className="psc-btn psc-btn--primary">Importa da Excel</Link>
         </div>
