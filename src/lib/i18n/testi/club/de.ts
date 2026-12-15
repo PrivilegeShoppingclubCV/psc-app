@@ -34,6 +34,9 @@ export const club: TestiClub = {
     buonoScade: "Gültig bis {data}",
     movimenti: "Buchungen",
     nessunMovimento: "Noch keine Buchungen: Zeig beim nächsten Einkauf deine Karte an der Kasse.",
+    inCassa: "An der Kasse",
+    premiInCassa: "Prämien gibt es an der Kasse: Zeig deine Karte und frag das Personal.",
+    movimentiInCassa: "Die Einzelheiten zu deinen Punkten bekommst du an der Kasse als Kontoauszug.",
   },
   scontrini: {
     titoloPagina: "Deine Kassenbons",
@@ -216,6 +219,8 @@ export const club: TestiClub = {
       avanzamento: "Fortschritt bis {premio}",
       mancano: "Noch **{punti} Punkte** bis: {premio}",
       raggiunto: "Du hast erreicht: **{premio}**. Löse es unten ein",
+      raggiuntoCassa: "Du hast erreicht: **{premio}**. Frag an der Kasse danach",
+      daCassa: "Nach einem Einkauf wird der Punktestand innerhalb einer Stunde aktualisiert.",
     },
     foto: {
       ingrandisci: "Foto vergrößern: {nome}",

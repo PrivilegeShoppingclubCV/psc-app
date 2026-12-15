@@ -36,6 +36,9 @@ export const club = {
     buonoScade: "Valido fino al {data}",
     movimenti: "Movimenti",
     nessunMovimento: "Ancora nessun movimento: mostra la tessera in cassa al prossimo acquisto.",
+    inCassa: "In cassa",
+    premiInCassa: "I premi si ritirano in cassa: mostra la tessera e chiedi al commesso.",
+    movimentiInCassa: "Il dettaglio dei tuoi punti lo trovi in negozio: chiedi l'estratto conto in cassa.",
   },
   scontrini: {
     titoloPagina: "I tuoi scontrini",
@@ -220,6 +223,8 @@ export const club = {
       avanzamento: "Avanzamento verso {premio}",
       mancano: "Ancora **{punti} punti** per: {premio}",
       raggiunto: "Hai raggiunto: **{premio}**. Riscattalo qui sotto",
+      raggiuntoCassa: "Hai raggiunto: **{premio}**. Chiedilo in cassa",
+      daCassa: "Dopo una spesa il saldo si aggiorna entro un'ora.",
     },
     foto: {
       ingrandisci: "Ingrandisci la foto: {nome}",

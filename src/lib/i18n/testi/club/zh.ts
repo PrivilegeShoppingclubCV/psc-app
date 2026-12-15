@@ -35,6 +35,9 @@ export const club: TestiClub = {
     buonoScade: "有效期至 {data}",
     movimenti: "积分记录",
     nessunMovimento: "暂无记录：下次购物时请在收银台出示会员卡。",
+    inCassa: "收银台领取",
+    premiInCassa: "奖品请在收银台领取：出示会员卡并告诉店员。",
+    movimentiInCassa: "积分明细请在门店收银台索取。",
   },
   scontrini: {
     titoloPagina: "我的小票",
@@ -217,6 +220,8 @@ export const club: TestiClub = {
       avanzamento: "距离 {premio} 的进度",
       mancano: "还差 **{punti} 积分** 即可获得：{premio}",
       raggiunto: "你已达到：**{premio}**。在下方兑换",
+      raggiuntoCassa: "你已达到：**{premio}**。请在收银台领取",
+      daCassa: "购物后，积分余额会在一小时内更新。",
     },
     foto: {
       ingrandisci: "放大照片：{nome}",

@@ -4,7 +4,7 @@ import { LinkGenitore } from "@/components/LinkGenitore";
 import { PageHead } from "@/components/PageHead";
 import { SaldoPunti } from "@/components/SaldoPunti";
 import { ApriTessera } from "@/components/TesseraFullscreen";
-import { getPremi, getRecapiti, getSaldo } from "@/lib/dati";
+import { getPremi, getPuntiDaReadypro, getRecapiti, getSaldo } from "@/lib/dati";
 import { getSocio } from "@/lib/socio";
 import { forma, getTestiClub } from "@/lib/i18n";
 
@@ -14,7 +14,7 @@ export async function generateMetadata() {
 
 export default async function Home() {
   const socio = await getSocio();
-  const [saldo, premi, recapiti] = await Promise.all([getSaldo(socio.id), getPremi(), getRecapiti(socio.id)]);
+  const [saldo, premi, recapiti, inCassa] = await Promise.all([getSaldo(socio.id), getPremi(), getRecapiti(socio.id), getPuntiDaReadypro()]);
   // I soci fatti in negozio possono non avere questi dati: si chiede di completarli,
   // senza bloccare nulla.
   const t = (await getTestiClub()).home;
@@ -25,7 +25,7 @@ export default async function Home() {
       <PageHead eyebrow={forma(t.socioDal, { anno: new Date(socio.iscrittoDal).getFullYear() })} titolo={socio.nome ? forma(t.ciao, { nome: socio.nome }) : t.ciaoSolo} />
 
       <section className="section" aria-label={t.saldoAria}>
-        <SaldoPunti saldo={saldo} premi={premi} />
+        <SaldoPunti saldo={saldo} premi={premi} inCassa={inCassa} />
         {socio.daUnire ? (
           <p className="notice">{t.daUnire}</p>
         ) : socio.inAttivazione && (

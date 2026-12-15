@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PageHead } from "@/components/PageHead";
 import { SaldoPunti } from "@/components/SaldoPunti";
-import { getBuoniAttivi, getEuroPerPunto, getMovimenti, getPremi, getSaldo } from "@/lib/dati";
+import { getBuoniAttivi, getEuroPerPunto, getMovimenti, getPremi, getPuntiDaReadypro, getSaldo } from "@/lib/dati";
 import { forma, getFormati, getTestiClub } from "@/lib/i18n";
 import { getSocio } from "@/lib/socio";
 import { codiceBuono } from "@/lib/tipi";
@@ -14,7 +14,7 @@ export default async function Punti() {
   const socio = await getSocio();
   // Prima i buoni: quelli scaduti restituiscono i punti, e il saldo deve già contarli.
   const buoni = await getBuoniAttivi(socio.id);
-  const [saldo, premi, movimenti, euroPerPunto] = await Promise.all([getSaldo(socio.id), getPremi(), getMovimenti(socio.id), getEuroPerPunto()]);
+  const [saldo, premi, movimenti, euroPerPunto, inCassa] = await Promise.all([getSaldo(socio.id), getPremi(), getMovimenti(socio.id), getEuroPerPunto(), getPuntiDaReadypro()]);
   const f = await getFormati();
   const t = (await getTestiClub()).punti;
   const regola = euroPerPunto === 1 ? t.regolaEuro : forma(t.regola, { euro: f.punti(euroPerPunto) });
@@ -23,7 +23,7 @@ export default async function Punti() {
     <>
       <PageHead eyebrow={regola} titolo={t.titolo} />
       <section className="section">
-        <SaldoPunti saldo={saldo} premi={premi} />
+        <SaldoPunti saldo={saldo} premi={premi} inCassa={inCassa} />
       </section>
 
       {buoni.length > 0 && (
@@ -46,11 +46,14 @@ export default async function Punti() {
       {premi.length > 0 && (
         <section className="section" aria-labelledby="premi">
           <h2 id="premi" className="t-title">{t.premi}</h2>
+          {inCassa && <p className="t-caption">{t.premiInCassa}</p>}
           <ul className="list">
             {premi.map((p) => (
               <li key={p.id}>
                 <span>{p.nome}</span>
-                {saldo >= p.soglia && socio.puntiAttivi ? (
+                {saldo >= p.soglia && socio.puntiAttivi && inCassa ? (
+                  <span className="list__value is-plus">{t.inCassa}</span>
+                ) : saldo >= p.soglia && socio.puntiAttivi ? (
                   <Link href={`/punti/premi/${p.id}`} className="psc-btn psc-btn--primary">{t.riscatta}</Link>
                 ) : (
                   <span className="list__value">{forma(t.soglia, { punti: f.punti(p.soglia) })}</span>
@@ -67,7 +70,10 @@ export default async function Punti() {
 
       <section className="section" aria-labelledby="movimenti">
         <h2 id="movimenti" className="t-title">{t.movimenti}</h2>
-        {movimenti.length === 0 ? (
+        {/* Con i punti in ReadyPro i movimenti dell'app non tornano più col saldo: l'estratto conto è in cassa. */}
+        {inCassa ? (
+          <p className="t-caption">{t.movimentiInCassa}</p>
+        ) : movimenti.length === 0 ? (
           <p className="t-caption">{t.nessunMovimento}</p>
         ) : (
           <ul className="list">

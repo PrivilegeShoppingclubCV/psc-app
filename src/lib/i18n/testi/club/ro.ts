@@ -34,6 +34,9 @@ export const club: TestiClub = {
     buonoScade: "Valabil până la {data}",
     movimenti: "Mișcări",
     nessunMovimento: "Încă nicio mișcare: arată cardul la casă la următoarea cumpărătură.",
+    inCassa: "La casă",
+    premiInCassa: "Premiile se ridică de la casă: arată cardul și cere-le personalului.",
+    movimentiInCassa: "Detaliile punctelor tale le găsești în magazin: cere extrasul la casă.",
   },
   scontrini: {
     titoloPagina: "Bonurile tale",
@@ -216,6 +219,8 @@ export const club: TestiClub = {
       avanzamento: "Progres către {premio}",
       mancano: "Încă **{punti} puncte** până la: {premio}",
       raggiunto: "Ai atins: **{premio}**. Revendică-l mai jos",
+      raggiuntoCassa: "Ai atins: **{premio}**. Cere-l la casă",
+      daCassa: "După o cumpărătură, soldul se actualizează în cel mult o oră.",
     },
     foto: {
       ingrandisci: "Mărește fotografia: {nome}",

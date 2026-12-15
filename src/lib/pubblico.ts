@@ -30,3 +30,9 @@ export const euroPerPunto = unstable_cache(async () => {
   const { data, error } = await anonimo().rpc("euro_per_punto");
   return error ? null : Number(data) || null;
 }, ["euro-per-punto"], { revalidate: CINQUE_MINUTI, tags: [TAG.regolaPunti] });
+
+/** true = saldo e premi li gestisce ReadyPro. false anche se la funzione manca (migrazione non applicata). */
+export const puntiDaReadypro = unstable_cache(async () => {
+  const { data, error } = await anonimo().rpc("punti_da_readypro");
+  return !error && data === true;
+}, ["punti-da-readypro"], { revalidate: CINQUE_MINUTI, tags: [TAG.regolaPunti] });

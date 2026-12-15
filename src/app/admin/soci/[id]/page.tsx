@@ -46,7 +46,7 @@ export default async function SchedaSocio({ params, searchParams }: {
   const [socio, tessere, saldo, movimenti, consensi, invitati, invitatoDa, livelli, negozi, premi, genitore, { data: scontrini }] = await Promise.all([
     supabase.from("soci").select("*").eq("id", id).maybeSingle(),
     supabase.from("tessere").select("id, codice, tipo, stato, stato_cassa, consegnata_il, bloccata_il, motivo_blocco").eq("socio_id", id).order("creato_il"),
-    supabase.from("saldi_punti").select("saldo").eq("socio_id", id).maybeSingle(),
+    supabase.from("saldi_punti").select("saldo, saldo_app, saldo_readypro, saldo_readypro_il").eq("socio_id", id).maybeSingle(),
     supabase.from("movimenti_punti").select("id, data_movimento, tipo, descrizione, punti, fonte, negozi(nome)").eq("socio_id", id).order("data_movimento", { ascending: false }).limit(100),
     supabase.from("consensi_attuali").select("tipo, concesso, versione_testo, canale, registrato_il").eq("socio_id", id),
     supabase.from("inviti").select("id, stato, creato_il, invitato:soci!inviti_invitato_id_fkey(id, nome, cognome, email)").eq("invitante_id", id),
@@ -100,6 +100,12 @@ export default async function SchedaSocio({ params, searchParams }: {
         <div className="admin-stat">
           <span className="t-eyebrow">Saldo punti</span>
           <span className="admin-stat__valore">{formatPunti(saldo.data?.saldo ?? 0)}</span>
+          {saldo.data && (saldo.data.saldo_readypro !== null || saldo.data.saldo_app !== saldo.data.saldo) && (
+            <span className="t-caption">
+              App {formatPunti(saldo.data.saldo_app ?? 0)} · ReadyPro {saldo.data.saldo_readypro === null ? "—" : formatPunti(saldo.data.saldo_readypro)}
+              {saldo.data.saldo_readypro_il ? ` (cambiato il ${dataBreve(saldo.data.saldo_readypro_il)})` : ""}
+            </span>
+          )}
         </div>
       </div>
       <Esito q={q} />
