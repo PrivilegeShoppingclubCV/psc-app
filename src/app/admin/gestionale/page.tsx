@@ -4,7 +4,7 @@ import { Conferma } from "@/components/admin/Conferma";
 import { Esito } from "@/components/admin/Esito";
 import { dataOra } from "@/lib/admin/form";
 import { richiediAdmin } from "@/lib/admin/sessione";
-import { elaboraImport, revocaChiave, salvaMappatura, salvaRegolaPunti } from "./azioni";
+import { elaboraImport, revocaChiave, salvaMappatura, salvaPuntiDaReadypro, salvaRegolaPunti } from "./azioni";
 import { CreaChiave } from "./CreaChiave";
 
 export const metadata: Metadata = { title: "Gestionale" };
@@ -12,11 +12,12 @@ export const metadata: Metadata = { title: "Gestionale" };
 export default async function Gestionale({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   const { supabase } = await richiediAdmin();
-  const [chiavi, impostazioni, importi, attesa] = await Promise.all([
+  const [chiavi, impostazioni, importi, attesa, riepilogo] = await Promise.all([
     supabase.from("gestionale_chiavi").select("id, nome, prefisso, creata_il, ultimo_uso, revocata_il").order("creata_il", { ascending: false }),
     supabase.from("impostazioni").select("chiave, valore").in("chiave", ["gestionale_mappatura_soci", "gestionale_mappatura_vendite", "gestionale_mappatura_righe", "euro_per_punto", "punti_dal"]),
     supabase.from("import_batch").select("id, tipo, nome_file, stato, righe_totali, righe_ok, righe_saltate, righe_errore, note, creato_il").order("creato_il", { ascending: false }).limit(20),
     supabase.from("tessere_in_attesa_cassa").select("id", { count: "exact", head: true }),
+    supabase.rpc("admin_riepilogo_punti_readypro"),
   ]);
 
   const valore = (chiave: string) => impostazioni.data?.find((i) => i.chiave === chiave)?.valore;
@@ -84,10 +85,12 @@ export default async function Gestionale({ searchParams }: { searchParams: Promi
       <Mappatura
         tipo="soci"
         titolo="Colonne del CSV clienti"
-        campi="numero_tessera (obbligatorio), altra_tessera (un vecchio codice dello stesso cliente, usato solo per riconoscerlo), nome, cognome, email, telefono, data_nascita, indirizzo, cap, citta, livello, punti, negozio, iscritto_il, consenso_privacy, consenso_marketing, consenso_profilazione."
+        campi="numero_tessera (obbligatorio), altra_tessera (un vecchio codice dello stesso cliente, usato solo per riconoscerlo), nome, cognome, email, telefono, data_nascita, indirizzo, cap, citta, livello, punti (saldo della campagna fidelity di ReadyPro, es. la colonna Script: sostituisce ogni volta quello di prima), negozio, iscritto_il, consenso_privacy, consenso_marketing, consenso_profilazione."
         valore={valore("gestionale_mappatura_soci")}
         daElaborare={daElaborareSoci}
       />
+
+      <PuntiReadypro r={riepilogo.data as Riepilogo | null} mappata={Boolean((valore("gestionale_mappatura_soci") as Record<string, string> | undefined)?.punti)} />
 
       <Mappatura
         tipo="vendite"
@@ -188,6 +191,47 @@ function Mappatura({ tipo, titolo, campi, valore, daElaborare, children }: {
         </form>
       )}
       {children}
+    </section>
+  );
+}
+
+type Riepilogo = { acceso: boolean; con_saldo: number; ultimo_cambio: string | null; punti_readypro: number; punti_app: number; diversi: number };
+
+/** Saldo punti da ReadyPro: quanti soci ce l'hanno, confronto con l'app e interruttore per mostrarlo ai soci. */
+function PuntiReadypro({ r, mappata }: { r: Riepilogo | null; mappata: boolean }) {
+  if (!r) return null;
+  const n = (v: number) => v.toLocaleString("it-IT");
+  return (
+    <section className="admin-card">
+      <h2 className="t-title">Saldo punti da ReadyPro</h2>
+      {!mappata && (
+        <p className="notice">Nella mappatura clienti qui sopra manca &quot;punti&quot;: aggiungi per esempio <code>&quot;punti&quot;: &quot;Script&quot;</code> (il titolo della colonna del saldo nel CSV). I saldi arrivano col prossimo invio.</p>
+      )}
+      <p className="t-caption">
+        Soci con saldo ReadyPro: <strong>{n(r.con_saldo)}</strong>
+        {r.ultimo_cambio ? ` · ultimo cambio ${dataOra(r.ultimo_cambio)}` : ""}
+        {" · "}punti totali ReadyPro {n(r.punti_readypro)}, app {n(r.punti_app)}
+        {" · "}soci con saldo diverso: <strong>{n(r.diversi)}</strong>
+      </p>
+      {r.diversi > 0 && (
+        <p><a href="/admin/gestionale/confronto-punti" className="psc-btn psc-btn--secondary admin-btn--small" download>Scarica il confronto (CSV)</a></p>
+      )}
+      <p className="t-caption">
+        {r.acceso
+          ? "Acceso: i soci vedono il saldo di ReadyPro, le vendite non danno più punti in app e i premi si chiedono in cassa. Gli scontrini continuano ad arrivare."
+          : "Spento: i soci vedono ancora il saldo calcolato dall'app. Il saldo ReadyPro si salva lo stesso, per il confronto."}
+      </p>
+      <form action={salvaPuntiDaReadypro} className="admin-azioni">
+        <input type="hidden" name="acceso" value={r.acceso ? "no" : "si"} />
+        <Conferma
+          messaggio={r.acceso
+            ? "Tornare al saldo calcolato dall'app? Le vendite ricominciano a dare punti in app."
+            : "Mostrare ai soci il saldo di ReadyPro? Da subito le vendite non danno più punti in app e i premi si ritirano solo in cassa."}
+          className={r.acceso ? "psc-btn psc-btn--secondary admin-btn--danger" : "psc-btn psc-btn--primary"}
+        >
+          {r.acceso ? "Torna al saldo dell'app" : "Mostra ai soci il saldo ReadyPro"}
+        </Conferma>
+      </form>
     </section>
   );
 }

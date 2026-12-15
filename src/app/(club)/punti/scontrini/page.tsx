@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { IconIndietro } from "@/components/Icons";
 import { PageHead } from "@/components/PageHead";
-import { getScontrini } from "@/lib/dati";
+import { getPuntiDaReadypro, getScontrini } from "@/lib/dati";
 import { getLingua, getTestiClub } from "@/lib/i18n";
 import { getSocio } from "@/lib/socio";
 import { ElencoScontrini } from "./ElencoScontrini";
@@ -12,7 +12,7 @@ export async function generateMetadata() {
 
 export default async function Scontrini() {
   const socio = await getSocio();
-  const { scontrini, altri } = await getScontrini(socio.id);
+  const [{ scontrini, altri }, senzaPunti] = await Promise.all([getScontrini(socio.id), getPuntiDaReadypro()]);
   const lingua = await getLingua();
   const t = (await getTestiClub()).scontrini;
 
@@ -27,7 +27,7 @@ export default async function Scontrini() {
         {scontrini.length === 0 ? (
           <p className="t-caption">{t.nessuno}</p>
         ) : (
-          <ElencoScontrini iniziali={scontrini} altriIniziali={altri} lingua={lingua} t={t} />
+          <ElencoScontrini iniziali={scontrini} altriIniziali={altri} lingua={lingua} t={t} senzaPunti={senzaPunti} />
         )}
       </section>
     </>

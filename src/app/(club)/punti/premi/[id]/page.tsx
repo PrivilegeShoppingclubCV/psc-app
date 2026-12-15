@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { param } from "@/components/AuthPage";
 import { IconIndietro } from "@/components/Icons";
 import { PageHead } from "@/components/PageHead";
-import { getPremi, getSaldo } from "@/lib/dati";
+import { getPremi, getPuntiDaReadypro, getSaldo } from "@/lib/dati";
 import { forma, getFormati, getTestiClub, ricco } from "@/lib/i18n";
 import { getSocio } from "@/lib/socio";
 import { riscattaPremio } from "../../azioni";
@@ -19,6 +19,8 @@ export default async function ConfermaPremio({ params, searchParams }: {
 }) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const socio = await getSocio();
+  // Punti in ReadyPro: i premi si chiedono in cassa, non si riscattano in app.
+  if (await getPuntiDaReadypro()) redirect("/punti");
   const [premi, saldo] = await Promise.all([getPremi(), getSaldo(socio.id)]);
   const premio = premi.find((p) => p.id === id);
   if (!premio) notFound();

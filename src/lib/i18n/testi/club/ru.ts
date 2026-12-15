@@ -34,6 +34,9 @@ export const club: TestiClub = {
     buonoScade: "Действует до {data}",
     movimenti: "История",
     nessunMovimento: "Пока операций нет: покажите карту на кассе при следующей покупке.",
+    inCassa: "На кассе",
+    premiInCassa: "Подарки выдаются на кассе: покажите карту и обратитесь к сотруднику.",
+    movimentiInCassa: "Подробную выписку по баллам можно получить на кассе в магазине.",
   },
   scontrini: {
     titoloPagina: "Ваши чеки",
@@ -216,6 +219,8 @@ export const club: TestiClub = {
       avanzamento: "Прогресс до: {premio}",
       mancano: "Ещё **{punti} баллов** до: {premio}",
       raggiunto: "Вы набрали: **{premio}**. Получите его ниже",
+      raggiuntoCassa: "Вы набрали: **{premio}**. Получите его на кассе",
+      daCassa: "После покупки баланс обновляется в течение часа.",
     },
     foto: {
       ingrandisci: "Увеличить фото: {nome}",

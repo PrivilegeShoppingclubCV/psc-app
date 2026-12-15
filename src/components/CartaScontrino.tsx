@@ -7,8 +7,10 @@ import type { Scontrino } from "@/lib/tipi";
  * Lo scontrino come lo vede il socio in app. Lo usano la pagina del socio e
  * l'anteprima del pannello admin, così le due cose non possono divergere.
  */
-export function CartaScontrino({ s, f, t }: {
+export function CartaScontrino({ s, f, t, senzaPunti = false }: {
   s: Scontrino;
+  /** Punti in ReadyPro: gli scontrini nuovi non hanno punti in app, la riga si nasconde. */
+  senzaPunti?: boolean;
   f: ReturnType<typeof formati>;
   t: TestiClub["scontrini"];
 }) {
@@ -34,11 +36,11 @@ export function CartaScontrino({ s, f, t }: {
         <span>{s.totale < 0 ? t.reso : t.totale}</span>
         <span>{f.euro(s.totale)}</span>
       </p>
-      <p className="scontrino__punti">
+      {!(senzaPunti && s.punti === 0) && <p className="scontrino__punti">
         {s.punti === 0
           ? t.nessunPunto
           : ricco(t.punti, { punti: <bdi dir="ltr">{`${s.punti > 0 ? "+" : "−"}${f.punti(Math.abs(s.punti))}`}</bdi> })}
-      </p>
+      </p>}
       <p className="t-caption">{t.cortesia}</p>
     </div>
   );

@@ -3,7 +3,8 @@ import type { TestiClub } from "@/lib/i18n/testi";
 import type { Formati } from "@/lib/i18n/formati";
 import { prossimoPremio, type Premio } from "@/lib/tipi";
 
-export async function SaldoPunti({ saldo, premi }: { saldo: number; premi: Premio[] }) {
+/** inCassa: punti di ReadyPro, i premi si chiedono in cassa e il saldo arriva con un po' di ritardo. */
+export async function SaldoPunti({ saldo, premi, inCassa = false }: { saldo: number; premi: Premio[]; inCassa?: boolean }) {
   const premio = prossimoPremio(premi, saldo);
   const f = await getFormati();
   const t = (await getTestiClub()).client.saldo;
@@ -14,12 +15,13 @@ export async function SaldoPunti({ saldo, premi }: { saldo: number; premi: Premi
         <span className="psc-points__value">{f.punti(saldo)}</span>
         <span className="psc-points__unit">{t.unita}</span>
       </div>
-      {premio && <Avanzamento saldo={saldo} premio={premio} f={f} t={t} />}
+      {premio && <Avanzamento saldo={saldo} premio={premio} f={f} t={t} inCassa={inCassa} />}
+      {inCassa && <p className="t-caption">{t.daCassa}</p>}
     </div>
   );
 }
 
-function Avanzamento({ saldo, premio, f, t }: { saldo: number; premio: Premio; f: Formati; t: TestiClub["client"]["saldo"] }) {
+function Avanzamento({ saldo, premio, f, t, inCassa }: { saldo: number; premio: Premio; f: Formati; t: TestiClub["client"]["saldo"]; inCassa: boolean }) {
   const valori = { premio: premio.nome };
   // <bdi>: il nome del premio (es. "Buono da 15 €") resta intero anche dentro una frase in arabo.
   const nomi = { premio: <bdi>{premio.nome}</bdi> };
@@ -39,7 +41,7 @@ function Avanzamento({ saldo, premio, f, t }: { saldo: number; premio: Premio; f
         <span style={{ width: `${percentuale}%` }} />
       </div>
       <p className="psc-points__next">
-        {mancano > 0 ? ricco(forma(t.mancano, { punti: f.punti(mancano) }), nomi) : ricco(t.raggiunto, nomi)}
+        {mancano > 0 ? ricco(forma(t.mancano, { punti: f.punti(mancano) }), nomi) : ricco(inCassa ? t.raggiuntoCassa : t.raggiunto, nomi)}
       </p>
     </>
   );

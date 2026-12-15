@@ -34,6 +34,9 @@ export const club: TestiClub = {
     buonoScade: "صالحة حتى {data}",
     movimenti: "الحركات",
     nessunMovimento: "لا توجد حركات بعد: اعرض بطاقتك عند الصندوق في مشترياتك القادمة.",
+    inCassa: "عند الصندوق",
+    premiInCassa: "تُستلم الجوائز عند الصندوق: اعرض بطاقتك واطلبها من الموظف.",
+    movimentiInCassa: "للاطلاع على تفاصيل نقاطك اطلب كشف الحساب عند الصندوق في المتجر.",
   },
   scontrini: {
     titoloPagina: "إيصالاتك",
@@ -216,6 +219,8 @@ export const club: TestiClub = {
       avanzamento: "التقدّم نحو {premio}",
       mancano: "تبقّى **{punti} نقطة** للحصول على: {premio}",
       raggiunto: "لقد وصلت إلى: **{premio}**. استبدلها أدناه",
+      raggiuntoCassa: "لقد وصلت إلى: **{premio}**. اطلبها عند الصندوق",
+      daCassa: "بعد الشراء يتحدّث رصيدك خلال ساعة.",
     },
     foto: {
       ingrandisci: "تكبير الصورة: {nome}",

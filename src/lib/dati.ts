@@ -3,7 +3,7 @@
 // così le anteprime senza chiavi continuano a funzionare.
 
 import { haSconto } from "./format";
-import { euroPerPunto, negoziAttivi, premiAttivi } from "./pubblico";
+import { euroPerPunto, negoziAttivi, premiAttivi, puntiDaReadypro } from "./pubblico";
 import { cache } from "react";
 import * as mock from "./mock-data";
 import { createClient } from "./supabase/server";
@@ -129,6 +129,12 @@ export async function getEuroPerPunto(): Promise<number> {
   if (!(await getSupabase())) return 5;
   // Se la migrazione non è ancora applicata la funzione manca: si mostra la regola di default invece di un errore.
   return (await euroPerPunto()) ?? 5;
+}
+
+/** Punti gestiti da ReadyPro: saldo dalle casse, premi solo in cassa, niente movimenti in app. */
+export async function getPuntiDaReadypro(): Promise<boolean> {
+  if (!(await getSupabase())) return false;
+  return puntiDaReadypro();
 }
 
 export async function getMovimenti(socioId: string): Promise<MovimentoPunti[]> {

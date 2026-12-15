@@ -34,6 +34,9 @@ export const club: TestiClub = {
     buonoScade: "Ważny do {data}",
     movimenti: "Historia",
     nessunMovimento: "Nie ma jeszcze żadnych operacji: przy następnych zakupach pokaż kartę przy kasie.",
+    inCassa: "Przy kasie",
+    premiInCassa: "Nagrody odbiera się przy kasie: pokaż kartę i poproś obsługę.",
+    movimentiInCassa: "Szczegóły punktów są dostępne w sklepie: poproś przy kasie o wyciąg.",
   },
   scontrini: {
     titoloPagina: "Twoje paragony",
@@ -216,6 +219,8 @@ export const club: TestiClub = {
       avanzamento: "Postęp do: {premio}",
       mancano: "Jeszcze **{punti} pkt** do: {premio}",
       raggiunto: "Osiągnięto: **{premio}**. Odbierz poniżej",
+      raggiuntoCassa: "Osiągnięto: **{premio}**. Poproś o nią przy kasie",
+      daCassa: "Po zakupach saldo aktualizuje się w ciągu godziny.",
     },
     foto: {
       ingrandisci: "Powiększ zdjęcie: {nome}",

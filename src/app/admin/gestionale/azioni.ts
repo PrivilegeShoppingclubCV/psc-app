@@ -77,6 +77,18 @@ export async function elaboraImport(form: FormData) {
   redirect(conEsito("/admin/gestionale", error ? { errore: messaggioDb(error) } : { ok: "File elaborato: vedi l'esito qui sotto." }));
 }
 
+/** Interruttore: il socio vede il saldo ReadyPro, le vendite non danno punti in app, premi solo in cassa. */
+export async function salvaPuntiDaReadypro(form: FormData) {
+  const { supabase } = await richiediAdmin();
+  const acceso = testo(form, "acceso") === "si";
+  const { error } = await supabase.from("impostazioni").update({ valore: acceso }).eq("chiave", "punti_da_readypro");
+  updateTag(TAG.regolaPunti);
+  revalidatePath("/", "layout");
+  redirect(conEsito("/admin/gestionale", error ? { errore: messaggioDb(error) } : {
+    ok: acceso ? "Fatto: i soci vedono il saldo di ReadyPro e i premi si chiedono in cassa." : "Fatto: i soci vedono di nuovo il saldo calcolato dall'app.",
+  }));
+}
+
 export async function salvaRegolaPunti(form: FormData) {
   const { supabase } = await richiediAdmin();
   const euro = Number(testo(form, "euro_per_punto").replace(",", "."));

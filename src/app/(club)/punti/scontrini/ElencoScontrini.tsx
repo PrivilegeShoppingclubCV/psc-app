@@ -12,11 +12,12 @@ import { altriScontrini } from "./azioni";
  * Elenco degli scontrini: i primi arrivano con la pagina, gli altri solo se il
  * socio preme "Carica altri", sempre a gruppi da 10 e senza rileggere quelli già mostrati.
  */
-export function ElencoScontrini({ iniziali, altriIniziali, lingua, t }: {
+export function ElencoScontrini({ iniziali, altriIniziali, lingua, t, senzaPunti }: {
   iniziali: Scontrino[];
   altriIniziali: boolean;
   lingua: Lingua;
   t: TestiClub["scontrini"];
+  senzaPunti: boolean;
 }) {
   const [scontrini, setScontrini] = useState(iniziali);
   const [altri, setAltri] = useState(altriIniziali);
@@ -49,7 +50,7 @@ export function ElencoScontrini({ iniziali, altriIniziali, lingua, t }: {
                 </span>
                 <span className="list__value">{f.euro(s.totale)}</span>
               </summary>
-              <CartaScontrino s={s} f={f} t={t} />
+              <CartaScontrino s={s} f={f} t={t} senzaPunti={senzaPunti} />
             </details>
           </li>
         ))}

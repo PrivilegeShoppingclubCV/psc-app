@@ -34,6 +34,9 @@ export const club: TestiClub = {
     buonoScade: "Valid until {data}",
     movimenti: "Activity",
     nessunMovimento: "No activity yet: show your card at the till on your next purchase.",
+    inCassa: "At the till",
+    premiInCassa: "Rewards are collected at the till: show your card and ask the staff.",
+    movimentiInCassa: "For the details of your points, ask for a statement at the till.",
   },
   scontrini: {
     titoloPagina: "Your receipts",
@@ -216,6 +219,8 @@ export const club: TestiClub = {
       avanzamento: "Progress towards {premio}",
       mancano: "**{punti} points** to go for: {premio}",
       raggiunto: "You've reached: **{premio}**. Redeem it below",
+      raggiuntoCassa: "You've reached: **{premio}**. Ask for it at the till",
+      daCassa: "After a purchase your balance updates within an hour.",
     },
     foto: {
       ingrandisci: "Enlarge photo: {nome}",

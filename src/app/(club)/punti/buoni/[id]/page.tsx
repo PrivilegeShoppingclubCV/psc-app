@@ -4,7 +4,7 @@ import { param } from "@/components/AuthPage";
 import { Barcode } from "@/components/Barcode";
 import { IconIndietro } from "@/components/Icons";
 import { PageHead } from "@/components/PageHead";
-import { getBuono } from "@/lib/dati";
+import { getBuono, getPuntiDaReadypro } from "@/lib/dati";
 import { forma, getFormati, getTestiClub } from "@/lib/i18n";
 import { getSocio } from "@/lib/socio";
 import { codiceBuono } from "@/lib/tipi";
@@ -20,7 +20,7 @@ export default async function BuonoPremio({ params, searchParams }: {
 }) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const socio = await getSocio();
-  const buono = await getBuono(socio.id, id);
+  const [buono, inCassa] = await Promise.all([getBuono(socio.id, id), getPuntiDaReadypro()]);
   if (!buono) notFound();
   const f = await getFormati();
   const t = (await getTestiClub()).buono;
@@ -53,7 +53,8 @@ export default async function BuonoPremio({ params, searchParams }: {
         </div>
       </section>
 
-      {attivo && (
+      {/* Punti in ReadyPro: annullando, i punti tornerebbero nell'app e non in cassa. */}
+      {attivo && !inCassa && (
         <form action={annullaBuono} className="section">
           <input type="hidden" name="id" value={buono.id} />
           <button type="submit" className="psc-btn psc-btn--ghost psc-btn--block">{t.annulla}</button>
