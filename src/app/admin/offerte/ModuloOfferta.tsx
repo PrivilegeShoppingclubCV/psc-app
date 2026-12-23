@@ -27,17 +27,19 @@ export interface OffertaDb {
 
 const prezzo = (n: number | null) => (n === null ? "" : n.toFixed(2).replace(".", ","));
 
-export function ModuloOfferta({ offerta, negozi, negoziScelti, livelli }: {
+export function ModuloOfferta({ offerta, bozza, negozi, negoziScelti, livelli }: {
   offerta?: OffertaDb;
+  /** Valori di partenza per una nuova offerta (es. presi da un prodotto del catalogo). */
+  bozza?: Partial<OffertaDb>;
   negozi: { id: string; nome: string; attivo: boolean }[];
   negoziScelti: string[];
   livelli: { codice: string; nome: string }[];
 }) {
-  const o = offerta;
+  const o: Partial<OffertaDb> | undefined = offerta ?? bozza;
   return (
     <>
       <form action={salvaOfferta} className="admin-form">
-        {o && <input type="hidden" name="id" value={o.id} />}
+        {offerta && <input type="hidden" name="id" value={offerta.id} />}
 
         <section className="admin-card">
           <h2 className="t-title">Prodotto</h2>
@@ -99,15 +101,15 @@ export function ModuloOfferta({ offerta, negozi, negoziScelti, livelli }: {
         <section className="admin-card">
           <Interruttore id="pubblicata" label="Pubblicata" help="Se tolto, l'offerta resta in bozza e i soci non la vedono." defaultChecked={o?.pubblicata ?? false} />
           <div className="admin-azioni">
-            <button type="submit" className="psc-btn psc-btn--primary">{o ? "Salva" : "Crea offerta"}</button>
+            <button type="submit" className="psc-btn psc-btn--primary">{offerta ? "Salva" : "Crea offerta"}</button>
           </div>
         </section>
       </form>
 
-      {o && (
+      {offerta && (
         <form action={eliminaOfferta} className="admin-azioni">
-          <input type="hidden" name="id" value={o.id} />
-          <Conferma messaggio={`Eliminare l'offerta "${o.titolo}"? Non si può annullare.`}>Elimina offerta</Conferma>
+          <input type="hidden" name="id" value={offerta.id} />
+          <Conferma messaggio={`Eliminare l'offerta "${offerta.titolo}"? Non si può annullare.`}>Elimina offerta</Conferma>
           <span className="t-caption">Per toglierla dall&apos;app senza perderla, basta togliere «Pubblicata».</span>
         </form>
       )}
