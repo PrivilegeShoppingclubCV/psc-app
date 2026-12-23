@@ -107,6 +107,8 @@ export default async function Prodotti({ searchParams }: { searchParams: Promise
         <p className="t-caption">
           Nella pagina Offerte dell&apos;app escono prima le {staff.count ?? 0} offerte dello staff in corso, poi questi prodotti:
           valore fermo più alto, spinto dalla scadenza vicina, solo con foto, senza ripetere quelli usciti nei 3 giorni prima.
+          Chi è uscito di recente perde punteggio (circa metà per ogni uscita) e lo recupera piano piano nei 30 giorni dopo,
+          così la vetrina ruota invece di riproporre sempre gli stessi.
           La scelta si fa al primo socio che apre le offerte nella giornata.
         </p>
         {vetrina.data?.length ? (
