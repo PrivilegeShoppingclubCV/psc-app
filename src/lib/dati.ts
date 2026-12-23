@@ -324,7 +324,12 @@ export async function getOfferte(): Promise<Offerta[]> {
     etichetta: o.etichetta ?? undefined,
     scadenza: o.valida_al,
     soloTesserati: o.solo_tesserati,
-    immagineUrl: o.immagine_path ? supabase.storage.from("offerte").getPublicUrl(o.immagine_path).data.publicUrl : undefined,
+    // Di solito un file del bucket offerte; per le offerte nate da un prodotto, l'indirizzo della sua foto.
+    immagineUrl: !o.immagine_path
+      ? undefined
+      : /^https?:\/\//i.test(o.immagine_path)
+        ? o.immagine_path
+        : supabase.storage.from("offerte").getPublicUrl(o.immagine_path).data.publicUrl,
     descrizione: o.descrizione ?? undefined,
     puntiExtra: o.punti_extra ?? undefined,
     notaExtra: o.nota_extra ?? undefined,

@@ -71,6 +71,9 @@ export default async function SchedaProdotto({ params, searchParams }: {
           <p className="t-caption">
             Ultime uscite in vetrina: {uscite.data?.length ? uscite.data.map((u) => data(u.giorno)).join(", ") : "mai"}.
           </p>
+          <p>
+            <Link href={`/admin/offerte/nuova?prodotto=${p.id}`} className="psc-btn psc-btn--secondary">Crea nuova offerta</Link>
+          </p>
         </section>
       </div>
 

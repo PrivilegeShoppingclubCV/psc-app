@@ -5,6 +5,7 @@ import { Esito } from "@/components/admin/Esito";
 import { formatEuro } from "@/lib/format";
 import { dataBreve, urlBucket } from "@/lib/admin/form";
 import { richiediAdmin } from "@/lib/admin/sessione";
+import { urlImmagine } from "@/lib/foto-sito";
 import { pubblicaOfferta } from "./azioni";
 
 export const metadata: Metadata = { title: "Offerte" };
@@ -70,7 +71,7 @@ export default async function Offerte({ searchParams }: { searchParams: Promise<
             <tbody>
               {offerte.map((o) => (
                 <tr key={o.id}>
-                  <td>{o.immagine_path ? <img className="thumb" src={`${urlBucket("offerte")}/${o.immagine_path}`} alt="" /> : <span className="thumb" style={{ display: "block" }} />}</td>
+                  <td>{o.immagine_path ? <img className="thumb" src={urlImmagine(urlBucket("offerte"), o.immagine_path)} alt="" /> : <span className="thumb" style={{ display: "block" }} />}</td>
                   <td>
                     <Link href={`/admin/offerte/${o.id}`}>{o.titolo}</Link>
                     <div className="t-caption">
