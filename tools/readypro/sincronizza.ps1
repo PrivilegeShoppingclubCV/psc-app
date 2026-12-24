@@ -37,6 +37,7 @@ $cfg = Get-Content $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 $Url = $cfg.UrlApp.TrimEnd('/')
 $RighePerInvio = if ($cfg.RighePerInvio) { [int]$cfg.RighePerInvio } else { 1000 }
 $GiorniTraInviiCompleti = if ($cfg.GiorniTraInviiCompleti) { [int]$cfg.GiorniTraInviiCompleti } else { 7 }
+$MinutiFileFermo = if ($cfg.MinutiFileFermo) { [int]$cfg.MinutiFileFermo } else { 10 }
 
 # Solo amministratori e SYSTEM (per SID, così funziona anche su Windows in italiano).
 function Limita-Accesso([string]$Percorso) {
@@ -102,12 +103,12 @@ function Leggi-Chiave {
 }
 
 # Invoke-WebRequest con il messaggio d'errore dell'app nel log, invece di un generico 4xx/5xx.
-function Chiama-App([string]$Metodo, [string]$Percorso, [hashtable]$Intestazioni, $Corpo = $null) {
+function Chiama-App([string]$Metodo, [string]$Percorso, [hashtable]$Intestazioni, $Corpo = $null, [string]$Tipo = 'text/csv') {
   $parametri = @{
     Uri = "$Url$Percorso"; Method = $Metodo; Headers = $Intestazioni
     UseBasicParsing = $true; TimeoutSec = 120
   }
-  if ($null -ne $Corpo) { $parametri.Body = $Corpo; $parametri.ContentType = 'text/csv' }
+  if ($null -ne $Corpo) { $parametri.Body = $Corpo; $parametri.ContentType = $Tipo }
   try {
     Invoke-WebRequest @parametri
   } catch [Net.WebException] {
@@ -136,29 +137,59 @@ function Righe-Csv([string]$Testo) {
 # $Stato è il prefisso dei file con cui lo script ricorda l'ultimo invio.
 # Con -ControllaLunghezza un file molto più corto dell'ultimo inviato non parte
 # (export di ReadyPro interrotto a metà): errore nel log, come gli altri.
-function Invia-Csv([string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza) {
+# Restituisce l'esito del giro (inviato, invariato, in_scrittura, aperto,
+# senza_acapo, mancante) e un messaggio; gli errori sono eccezioni.
+function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza) {
   $FileUltimoInvio = Join-Path $PSScriptRoot "$Stato.txt"
   $FileUltimoCsv = Join-Path $PSScriptRoot "$Stato.csv"
   $FileUltimoCompleto = Join-Path $PSScriptRoot "$Stato-completo.txt"
 
-  if (-not (Test-Path $Percorso)) { Scrivi-Log "Nessun file $Cosa in $Percorso."; return }
+  if (-not (Test-Path $Percorso)) {
+    $m = "Nessun file $Cosa in $Percorso."; Scrivi-Log $m
+    return @{ Esito = 'mancante'; Messaggio = $m }
+  }
   $file = Get-Item $Percorso
   # ReadyPro può aver appena riscritto il file: invece di saltare il giro (se ReadyPro
   # esporta sempre poco prima dello script si salterebbe per ore), aspetto che sia
-  # fermo da 15 secondi e che nessuno lo tenga aperto. Al massimo 2 minuti.
+  # fermo da 15 secondi e che nessuno lo stia scrivendo. Al massimo 2 minuti.
+  # Chi lo tiene aperto solo per leggerlo (antivirus, l'altra macchina in rete,
+  # un'anteprima) non conta: conta solo chi lo tiene aperto anche in scrittura.
+  # Un file fermo da più di MinutiFileFermo (10) ma ancora tenuto aperto in
+  # scrittura (Excel, un export di ReadyPro rimasto appeso) si legge lo stesso:
+  # se è a metà lo fermano i controlli sotto (a capo finale, lunghezza) e l'app
+  # scarta l'ultima riga tagliata. Prima restava bloccato per ore senza dirlo.
   $scadenza = (Get-Date).AddMinutes(2)
   while ($true) {
     $file.Refresh()
-    $libero = $false
-    if ($file.LastWriteTime -lt (Get-Date).AddSeconds(-15)) {
-      try { $prova = [IO.File]::Open($file.FullName, 'Open', 'Read', 'None'); $prova.Close(); $libero = $true } catch { }
+    $fermo = $file.LastWriteTime -lt (Get-Date).AddSeconds(-15)
+    if ($fermo) {
+      $libero = $false
+      try { $prova = [IO.File]::Open($file.FullName, 'Open', 'Read', 'Read'); $prova.Close(); $libero = $true } catch { }
+      if ($libero) { break }
+      if ($file.LastWriteTime -lt (Get-Date).AddMinutes(-$MinutiFileFermo)) {
+        Scrivi-Log ("File $Cosa fermo dalle {0:HH:mm} ma tenuto aperto da un altro programma (Excel? export di ReadyPro appeso?): lo leggo lo stesso." -f $file.LastWriteTime)
+        break
+      }
     }
-    if ($libero) { break }
-    if ((Get-Date) -gt $scadenza) { Scrivi-Log "File $Cosa ancora in scrittura dopo 2 minuti: lo invio al prossimo giro."; return }
+    if ((Get-Date) -gt $scadenza) {
+      if ($fermo) {
+        $m = "File $Cosa tenuto aperto da un altro programma (Excel? export di ReadyPro appeso?): lo invio al prossimo giro."
+        Scrivi-Log $m; return @{ Esito = 'aperto'; Messaggio = $m }
+      }
+      $m = "File $Cosa ancora in scrittura dopo 2 minuti (continua a cambiare): lo invio al prossimo giro."
+      Scrivi-Log $m; return @{ Esito = 'in_scrittura'; Messaggio = $m }
+    }
     Start-Sleep -Seconds 5
   }
 
-  $bytes = [IO.File]::ReadAllBytes($file.FullName)
+  # Lettura che non dà fastidio a chi lo tiene aperto (e non si blocca per lui).
+  try {
+    $flusso = New-Object IO.FileStream($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
+    try { $memoria = New-Object IO.MemoryStream; $flusso.CopyTo($memoria); $bytes = $memoria.ToArray() } finally { $flusso.Dispose() }
+  } catch {
+    $m = "File $Cosa non leggibile, un altro programma lo blocca del tutto (Excel?): $($_.Exception.Message)"
+    Scrivi-Log $m; return @{ Esito = 'aperto'; Messaggio = $m }
+  }
 
   # Un file a cui manca l'a capo finale, quando di solito ReadyPro lo mette, è
   # quasi sempre un file ancora a metà (l'ultima riga è tagliata): lo si lascia
@@ -169,13 +200,15 @@ function Invia-Csv([string]$Percorso, [string]$Endpoint, [string]$Stato, [string
   if ($finisceACapo) {
     if (-not (Test-Path $FileACapo)) { Set-Content -Path $FileACapo -Value (Get-Date -Format o) }
   } elseif (Test-Path $FileACapo) {
-    Scrivi-Log "File $Cosa senza l'a capo finale (ultima riga forse tagliata): lo invio al prossimo giro."
-    return
+    $m = "File $Cosa senza l'a capo finale (ultima riga forse tagliata): lo invio al prossimo giro."
+    Scrivi-Log $m; return @{ Esito = 'senza_acapo'; Messaggio = $m }
   }
   $impronta = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')
   $completo = -not (Test-Path $FileUltimoCompleto) -or
     ((Get-Item $FileUltimoCompleto).LastWriteTime -lt (Get-Date).AddDays(-$GiorniTraInviiCompleti))
-  if (-not $completo -and (Test-Path $FileUltimoInvio) -and ((Get-Content $FileUltimoInvio -Raw).Trim() -eq $impronta)) { return }
+  if (-not $completo -and (Test-Path $FileUltimoInvio) -and ((Get-Content $FileUltimoInvio -Raw).Trim() -eq $impronta)) {
+    return @{ Esito = 'invariato'; Messaggio = $null }
+  }
 
   $righe = Righe-Csv ($Latin1.GetString($bytes))
   $intestazione = $righe[0]
@@ -213,24 +246,44 @@ function Invia-Csv([string]$Percorso, [string]$Endpoint, [string]$Stato, [string
   Set-Content -Path $FileUltimoInvio -Value $impronta
   if ($completo) { Set-Content -Path $FileUltimoCompleto -Value (Get-Date -Format o) }
   $tipo = if ($completo) { 'invio completo' } else { 'solo cambiate' }
-  Scrivi-Log "File ${Cosa}: $($daInviare.Count) righe di $($dati.Count) inviate ($tipo)."
+  $m = "$($daInviare.Count) righe di $($dati.Count) inviate ($tipo)."
+  Scrivi-Log "File ${Cosa}: $m"
+  @{ Esito = 'inviato'; Messaggio = $m }
+}
+
+# Un giro su un file, e poi l'esito all'app (POST /api/gestionale/stato), anche
+# quando non si è mandato nulla: così il pannello vede un file bloccato.
+# $Nome = clienti, vendite o righe. Se l'app non risponde, l'esito si perde e
+# basta: non è un motivo per fermare il resto.
+function Invia-Csv([string]$Nome, [string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza) {
+  $esito = $null; $errore = $null
+  try {
+    $esito = Invia-CsvGiro $Percorso $Endpoint $Stato $Cosa $Auth -ControllaLunghezza:$ControllaLunghezza
+  } catch {
+    $errore = $_
+    $esito = @{ Esito = 'errore'; Messaggio = $_.Exception.Message }
+  }
+  $modificato = if ($Percorso -and (Test-Path $Percorso)) { (Get-Item $Percorso).LastWriteTime.ToString('o') } else { $null }
+  $json = @{ file = $Nome; esito = $esito.Esito; messaggio = $esito.Messaggio; file_modificato_il = $modificato } | ConvertTo-Json -Compress
+  try { Chiama-App 'POST' '/api/gestionale/stato' $Auth ([Text.Encoding]::UTF8.GetBytes($json)) 'application/json; charset=utf-8' | Out-Null } catch { }
+  if ($errore) { throw $errore }
 }
 
 function Invia-Clienti($Auth) {
-  Invia-Csv $cfg.FileClienti '/api/gestionale/clienti' 'ultimo-invio' 'clienti' $Auth -ControllaLunghezza
+  Invia-Csv 'clienti' $cfg.FileClienti '/api/gestionale/clienti' 'ultimo-invio' 'clienti' $Auth -ControllaLunghezza
 }
 
 # Le vendite servono per i punti: se FileVendite non è configurato si salta.
 function Invia-Vendite($Auth) {
   if (-not $cfg.FileVendite) { return }
-  Invia-Csv $cfg.FileVendite '/api/gestionale/vendite' 'ultimo-invio-vendite' 'vendite' $Auth
+  Invia-Csv 'vendite' $cfg.FileVendite '/api/gestionale/vendite' 'ultimo-invio-vendite' 'vendite' $Auth
 }
 
 # I prodotti dentro gli scontrini: dopo le vendite, così lo scontrino esiste già.
 # Se FileRighe non è configurato si salta.
 function Invia-Righe($Auth) {
   if (-not $cfg.FileRighe) { return }
-  Invia-Csv $cfg.FileRighe '/api/gestionale/righe' 'ultimo-invio-righe' 'righe scontrini' $Auth
+  Invia-Csv 'righe' $cfg.FileRighe '/api/gestionale/righe' 'ultimo-invio-righe' 'righe scontrini' $Auth
 }
 
 # 2. app -> ReadyPro: tessere create in app e recapiti modificati in app.

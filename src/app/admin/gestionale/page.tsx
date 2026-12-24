@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Gestionale" };
 export default async function Gestionale({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   const { supabase } = await richiediAdmin();
-  const [chiavi, impostazioni, importi, attesa, riepilogo, ritardo, pianificati] = await Promise.all([
+  const [chiavi, impostazioni, importi, attesa, riepilogo, ritardo, pianificati, statoFile] = await Promise.all([
     supabase.from("gestionale_chiavi").select("id, nome, prefisso, creata_il, ultimo_uso, revocata_il").order("creata_il", { ascending: false }),
     supabase.from("impostazioni").select("chiave, valore").in("chiave", ["gestionale_mappatura_soci", "gestionale_mappatura_vendite", "gestionale_mappatura_righe", "euro_per_punto", "punti_dal", "tessere_minuti_avviso"]),
     supabase.from("import_batch").select("id, tipo, nome_file, stato, righe_totali, righe_ok, righe_saltate, righe_errore, note, creato_il").order("creato_il", { ascending: false }).limit(20),
@@ -21,6 +21,7 @@ export default async function Gestionale({ searchParams }: { searchParams: Promi
     supabase.rpc("admin_riepilogo_punti_readypro"),
     supabase.from("tessere_in_ritardo").select("id", { count: "exact", head: true }),
     supabase.rpc("admin_avvisi_pianificati"),
+    supabase.from("gestionale_file_stato").select("file, esito, messaggio, file_modificato_il, controllato_il, ultimo_ok_il, problema_dal").order("file"),
   ]);
 
   const valore = (chiave: string) => impostazioni.data?.find((i) => i.chiave === chiave)?.valore;
@@ -79,6 +80,35 @@ export default async function Gestionale({ searchParams }: { searchParams: Promi
           </form>
         )}
       </section>
+
+      {statoFile.data?.length ? (
+        <section className="admin-card">
+          <h2 className="t-title">Ultimo giro dello script</h2>
+          <p className="t-caption">
+            Com&apos;è andata, file per file, l&apos;ultima volta che sincronizza.ps1 ha controllato. «Invariato» = uguale a quello già arrivato.
+            Qui si vede anche un file saltato (tenuto aperto, ancora in scrittura), che nell&apos;elenco dei file arrivati non compare.
+          </p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>File</th><th>Esito</th><th>Controllato</th><th>Scritto da ReadyPro</th><th>Ultimo ok</th></tr></thead>
+              <tbody>
+                {statoFile.data.map((f) => (
+                  <tr key={f.file}>
+                    <td className="min">{f.file}</td>
+                    <td>
+                      <span className={`psc-badge${f.problema_dal ? " psc-badge--danger" : ""}`}>{f.esito}</span>
+                      {f.messaggio && <span className="t-caption"> {f.messaggio}</span>}
+                    </td>
+                    <td className="min">{dataOra(f.controllato_il)}</td>
+                    <td className="min">{dataOra(f.file_modificato_il)}</td>
+                    <td className="min">{dataOra(f.ultimo_ok_il)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       <section className="admin-card">
         <h2 className="t-title">Chiavi del server dei negozi</h2>
