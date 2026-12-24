@@ -232,6 +232,7 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
   }
 
   $blocchi = [Math]::Ceiling($daInviare.Count / $RighePerInvio)
+  $rifiutate = 0
   for ($b = 0; $b -lt $blocchi; $b++) {
     $da = $b * $RighePerInvio
     $a = [Math]::Min($da + $RighePerInvio, $daInviare.Count) - 1
@@ -239,6 +240,7 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
     $nome = if ($blocchi -gt 1) { "$($file.Name) ($($b + 1) di $blocchi)" } else { $file.Name }
     $r = Chiama-App 'POST' $Endpoint ($Auth + @{ 'X-Nome-File' = $nome }) $corpo
     Scrivi-Log "File $Cosa inviato ($nome): $($r.Content)"
+    try { $rifiutate += [int](($r.Content | ConvertFrom-Json).righe_errore) } catch { }
   }
 
   # Solo dopo che tutti i blocchi sono andati: se uno fallisce, al prossimo giro si rimanda tutto il cambiato.
@@ -248,6 +250,10 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
   $tipo = if ($completo) { 'invio completo' } else { 'solo cambiate' }
   $m = "$($daInviare.Count) righe di $($dati.Count) inviate ($tipo)."
   Scrivi-Log "File ${Cosa}: $m"
+  # Righe arrivate ma rifiutate dall'app (motivo in Admin → Gestionale): non si
+  # rimandano a ogni giro, tornerebbero rifiutate; ripartono con l'invio completo
+  # settimanale o subito cancellando $Stato-completo.txt dopo aver corretto.
+  if ($rifiutate -gt 0) { return @{ Esito = 'righe_rifiutate'; Messaggio = "$m L'app ne ha rifiutate $rifiutate." } }
   @{ Esito = 'inviato'; Messaggio = $m }
 }
 
