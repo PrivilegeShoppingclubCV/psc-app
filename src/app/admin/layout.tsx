@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { esci } from "@/app/accesso/azioni";
 import { AdminNav } from "@/components/admin/AdminNav";
+import { AvvisoTessere } from "@/components/admin/AvvisoTessere";
 import { getAccesso } from "@/lib/admin/sessione";
 import "./admin.css";
 
@@ -57,7 +58,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </form>
         </div>
       </aside>
-      <main className="admin-main">{children}</main>
+      <main className="admin-main">
+        <AvvisoTessere />
+        {children}
+      </main>
     </div>
   );
 }
