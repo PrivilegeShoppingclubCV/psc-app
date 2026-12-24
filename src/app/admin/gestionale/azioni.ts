@@ -104,3 +104,33 @@ export async function salvaRegolaPunti(form: FormData) {
   revalidatePath("/punti");
   redirect(conEsito("/admin/gestionale", error ? { errore: messaggioDb(error) } : { ok: "Regola dei punti salvata: vale per le prossime vendite." }));
 }
+
+export async function salvaAvvisoTessere(form: FormData) {
+  const { supabase } = await richiediAdmin();
+  const minuti = Number(testo(form, "minuti"));
+  if (!Number.isInteger(minuti) || minuti < 15 || minuti > 24 * 60) {
+    redirect(conEsito("/admin/gestionale", { errore: "Scrivi i minuti come numero intero tra 15 e 1440, es. 70." }));
+  }
+  const { error } = await supabase.from("impostazioni").update({ valore: minuti }).eq("chiave", "tessere_minuti_avviso");
+  revalidatePath("/admin", "layout");
+  redirect(conEsito("/admin/gestionale", error ? { errore: messaggioDb(error) } : { ok: `Fatto: una tessera diventa un errore dopo ${minuti} minuti.` }));
+}
+
+/** Prova dell'SMTP: un'email all'admin che preme il tasto. */
+export async function emailDiProva() {
+  const { email } = await richiediAdmin();
+  const { inviaEmail } = await import("@/lib/avvisi/email");
+  let esito: { ok: string } | { errore: string };
+  try {
+    await inviaEmail(
+      [email],
+      "Prova avvisi Privilege Shopping Club",
+      "Se leggi questa email, gli avvisi sulle tessere che non passano a ReadyPro arriveranno a questo indirizzo.",
+      "<p>Se leggi questa email, gli avvisi sulle tessere che non passano a ReadyPro arriveranno a questo indirizzo.</p>",
+    );
+    esito = { ok: `Email di prova inviata a ${email}.` };
+  } catch (e) {
+    esito = { errore: `Email non inviata: ${e instanceof Error ? e.message : "errore sconosciuto"}` };
+  }
+  redirect(conEsito("/admin/gestionale", esito));
+}

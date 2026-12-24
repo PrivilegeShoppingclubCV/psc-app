@@ -4,7 +4,8 @@ import { Conferma } from "@/components/admin/Conferma";
 import { Esito } from "@/components/admin/Esito";
 import { dataOra } from "@/lib/admin/form";
 import { richiediAdmin } from "@/lib/admin/sessione";
-import { elaboraImport, revocaChiave, salvaMappatura, salvaPuntiDaReadypro, salvaRegolaPunti } from "./azioni";
+import { smtpConfigurato } from "@/lib/avvisi/email";
+import { elaboraImport, emailDiProva, revocaChiave, salvaAvvisoTessere, salvaMappatura, salvaPuntiDaReadypro, salvaRegolaPunti } from "./azioni";
 import { CreaChiave } from "./CreaChiave";
 
 export const metadata: Metadata = { title: "Gestionale" };
@@ -12,12 +13,14 @@ export const metadata: Metadata = { title: "Gestionale" };
 export default async function Gestionale({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   const { supabase } = await richiediAdmin();
-  const [chiavi, impostazioni, importi, attesa, riepilogo] = await Promise.all([
+  const [chiavi, impostazioni, importi, attesa, riepilogo, ritardo, pianificati] = await Promise.all([
     supabase.from("gestionale_chiavi").select("id, nome, prefisso, creata_il, ultimo_uso, revocata_il").order("creata_il", { ascending: false }),
-    supabase.from("impostazioni").select("chiave, valore").in("chiave", ["gestionale_mappatura_soci", "gestionale_mappatura_vendite", "gestionale_mappatura_righe", "euro_per_punto", "punti_dal"]),
+    supabase.from("impostazioni").select("chiave, valore").in("chiave", ["gestionale_mappatura_soci", "gestionale_mappatura_vendite", "gestionale_mappatura_righe", "euro_per_punto", "punti_dal", "tessere_minuti_avviso"]),
     supabase.from("import_batch").select("id, tipo, nome_file, stato, righe_totali, righe_ok, righe_saltate, righe_errore, note, creato_il").order("creato_il", { ascending: false }).limit(20),
     supabase.from("tessere_in_attesa_cassa").select("id", { count: "exact", head: true }),
     supabase.rpc("admin_riepilogo_punti_readypro"),
+    supabase.from("tessere_in_ritardo").select("id", { count: "exact", head: true }),
+    supabase.rpc("admin_avvisi_pianificati"),
   ]);
 
   const valore = (chiave: string) => impostazioni.data?.find((i) => i.chiave === chiave)?.valore;
@@ -47,7 +50,35 @@ export default async function Gestionale({ searchParams }: { searchParams: Promi
           <span className="t-eyebrow">Tessere in attesa della cassa</span>
           <span className="admin-stat__valore">{attesa.count ?? "—"}</span>
         </Link>
+        <Link href="/admin/soci?filtro=attesa" className="admin-stat">
+          <span className="t-eyebrow">Di cui in errore</span>
+          <span className="admin-stat__valore">{ritardo.error ? "—" : ritardo.count ?? 0}</span>
+        </Link>
       </div>
+
+      <section className="admin-card">
+        <h2 className="t-title">Errore se una tessera non passa</h2>
+        <p className="t-caption">
+          Una tessera data dall&apos;app che ReadyPro non conosce ancora dopo questi minuti diventa un errore importante in cima al pannello,
+          e gli admin ricevono un&apos;email (una volta per tessera). 70 = l&apos;ora della sincronizzazione più 10 minuti di margine.
+        </p>
+        <form action={salvaAvvisoTessere} className="admin-form">
+          <div className="psc-field">
+            <label className="psc-field__label" htmlFor="minuti-avviso">Minuti prima dell&apos;errore</label>
+            <input id="minuti-avviso" name="minuti" className="psc-field__input" inputMode="numeric" defaultValue={String(valore("tessere_minuti_avviso") ?? 70)} />
+          </div>
+          <div className="admin-azioni"><button type="submit" className="psc-btn psc-btn--secondary">Salva</button></div>
+        </form>
+        <ul className="t-caption">
+          <li>Invio email (SMTP su Vercel): {smtpConfigurato ? "configurato" : "manca: aggiungi SMTP_HOST, SMTP_PORT, SMTP_USER e SMTP_PASS nelle variabili di Vercel"}</li>
+          <li>Controllo ogni 10 minuti (pg_cron e pg_net su Supabase): {pianificati.data === true ? "attivo" : "non attivo: attiva le estensioni pg_cron e pg_net e riesegui la migrazione tessere_in_ritardo"}</li>
+        </ul>
+        {smtpConfigurato && (
+          <form action={emailDiProva}>
+            <button type="submit" className="psc-btn psc-btn--ghost">Mandami un&apos;email di prova</button>
+          </form>
+        )}
+      </section>
 
       <section className="admin-card">
         <h2 className="t-title">Chiavi del server dei negozi</h2>
