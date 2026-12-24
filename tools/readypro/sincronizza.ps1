@@ -134,16 +134,44 @@ function Righe-Csv([string]$Testo) {
 # dall'ultimo invio riuscito (una riga diversa = nuova o modificata), a blocchi.
 # Ogni GiorniTraInviiCompleti giorni, o se cambiano le colonne, si manda tutto.
 # $Stato è il prefisso dei file con cui lo script ricorda l'ultimo invio.
-function Invia-Csv([string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth) {
+# Con -ControllaLunghezza un file molto più corto dell'ultimo inviato non parte
+# (export di ReadyPro interrotto a metà): errore nel log, come gli altri.
+function Invia-Csv([string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza) {
   $FileUltimoInvio = Join-Path $PSScriptRoot "$Stato.txt"
   $FileUltimoCsv = Join-Path $PSScriptRoot "$Stato.csv"
   $FileUltimoCompleto = Join-Path $PSScriptRoot "$Stato-completo.txt"
 
   if (-not (Test-Path $Percorso)) { Scrivi-Log "Nessun file $Cosa in $Percorso."; return }
   $file = Get-Item $Percorso
-  if ($file.LastWriteTime -gt (Get-Date).AddMinutes(-1)) { Scrivi-Log "File $Cosa appena scritto: lo invio al prossimo giro."; return }
+  # ReadyPro può aver appena riscritto il file: invece di saltare il giro (se ReadyPro
+  # esporta sempre poco prima dello script si salterebbe per ore), aspetto che sia
+  # fermo da 15 secondi e che nessuno lo tenga aperto. Al massimo 2 minuti.
+  $scadenza = (Get-Date).AddMinutes(2)
+  while ($true) {
+    $file.Refresh()
+    $libero = $false
+    if ($file.LastWriteTime -lt (Get-Date).AddSeconds(-15)) {
+      try { $prova = [IO.File]::Open($file.FullName, 'Open', 'Read', 'None'); $prova.Close(); $libero = $true } catch { }
+    }
+    if ($libero) { break }
+    if ((Get-Date) -gt $scadenza) { Scrivi-Log "File $Cosa ancora in scrittura dopo 2 minuti: lo invio al prossimo giro."; return }
+    Start-Sleep -Seconds 5
+  }
 
   $bytes = [IO.File]::ReadAllBytes($file.FullName)
+
+  # Un file a cui manca l'a capo finale, quando di solito ReadyPro lo mette, è
+  # quasi sempre un file ancora a metà (l'ultima riga è tagliata): lo si lascia
+  # al giro dopo. Lo script impara da solo se ReadyPro mette l'a capo finale:
+  # se non lo mette mai, questo controllo non scatta e nessun cliente si perde.
+  $FileACapo = Join-Path $PSScriptRoot "$Stato-acapo.txt"
+  $finisceACapo = $bytes.Length -gt 0 -and ($bytes[-1] -eq 10 -or $bytes[-1] -eq 13)
+  if ($finisceACapo) {
+    if (-not (Test-Path $FileACapo)) { Set-Content -Path $FileACapo -Value (Get-Date -Format o) }
+  } elseif (Test-Path $FileACapo) {
+    Scrivi-Log "File $Cosa senza l'a capo finale (ultima riga forse tagliata): lo invio al prossimo giro."
+    return
+  }
   $impronta = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')
   $completo = -not (Test-Path $FileUltimoCompleto) -or
     ((Get-Item $FileUltimoCompleto).LastWriteTime -lt (Get-Date).AddDays(-$GiorniTraInviiCompleti))
@@ -153,10 +181,16 @@ function Invia-Csv([string]$Percorso, [string]$Endpoint, [string]$Stato, [string
   $intestazione = $righe[0]
   $dati = @($righe | Select-Object -Skip 1 | Where-Object { $_.Trim() -ne '' })
 
+  $precedenti = if (Test-Path $FileUltimoCsv) { Righe-Csv ([IO.File]::ReadAllText($FileUltimoCsv, $Latin1)) } else { @() }
+  $righePrima = [Math]::Max($precedenti.Count - 1, 0)
+  if ($ControllaLunghezza -and $righePrima -ge 100 -and $dati.Count -lt [Math]::Floor($righePrima * 0.9)) {
+    throw ("File $Cosa con $($dati.Count) righe, l'ultima volta $($righePrima): l'export di ReadyPro si è " +
+      "probabilmente fermato a metà, non lo invio. Se il filtro è stato ristretto apposta, cancella $FileUltimoCsv.")
+  }
+
   $daInviare = $dati
-  if (-not $completo -and (Test-Path $FileUltimoCsv)) {
-    $precedenti = Righe-Csv ([IO.File]::ReadAllText($FileUltimoCsv, $Latin1))
-    if ($precedenti.Count -gt 0 -and $precedenti[0] -eq $intestazione) {
+  if (-not $completo -and $precedenti.Count -gt 0) {
+    if ($precedenti[0] -eq $intestazione) {
       $giaInviati = [Collections.Generic.HashSet[string]]::new([string[]]$precedenti)
       $daInviare = @($dati | Where-Object { -not $giaInviati.Contains($_) })
     } else {
@@ -183,7 +217,7 @@ function Invia-Csv([string]$Percorso, [string]$Endpoint, [string]$Stato, [string
 }
 
 function Invia-Clienti($Auth) {
-  Invia-Csv $cfg.FileClienti '/api/gestionale/clienti' 'ultimo-invio' 'clienti' $Auth
+  Invia-Csv $cfg.FileClienti '/api/gestionale/clienti' 'ultimo-invio' 'clienti' $Auth -ControllaLunghezza
 }
 
 # Le vendite servono per i punti: se FileVendite non è configurato si salta.

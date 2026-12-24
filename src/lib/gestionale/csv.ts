@@ -72,8 +72,14 @@ function celle(testo: string, sep: string): string[][] {
  * Righe come oggetti {intestazione: valore}, tutto testo: i numeri tessera
  * non perdono gli zeri iniziali. Le righe vuote si saltano; un'intestazione
  * ripetuta diventa "Nome (2)".
+ *
+ * Un file letto mentre ReadyPro lo sta ancora scrivendo finisce a metà
+ * dell'ultima riga ("…;00053;CIVI"): le colonne che mancano sarebbero vuote e
+ * la cella tagliata sovrascriverebbe il dato giusto del socio. Se l'ultima riga
+ * ha meno colonne dell'intestazione si scarta e `ultimaIncompleta` è true; il
+ * cliente arriva intero al giro dopo. Solo l'ultima: un taglio cade sempre lì.
  */
-export function leggiCsv(testo: string): { intestazioni: string[]; righe: RigaCsv[] } {
+export function leggiCsv(testo: string): { intestazioni: string[]; righe: RigaCsv[]; ultimaIncompleta: boolean } {
   const primaRiga = testo.slice(0, testo.search(/\r|\n|$/));
   const [testa = [], ...corpo] = celle(testo, separatore(primaRiga));
 
@@ -85,11 +91,13 @@ export function leggiCsv(testo: string): { intestazioni: string[]; righe: RigaCs
     return n === 1 ? nome : `${nome} (${n})`;
   });
 
-  const righe = corpo
-    .filter((r) => r.some((c) => c.trim() !== ""))
-    .map((r) => Object.fromEntries(intestazioni.map((h, i) => [h, (r[i] ?? "").trim()])));
+  const piene = corpo.filter((r) => r.some((c) => c.trim() !== ""));
+  const ultimaIncompleta = piene.length > 0 && piene[piene.length - 1].length < intestazioni.length;
+  if (ultimaIncompleta) piene.pop();
 
-  return { intestazioni, righe };
+  const righe = piene.map((r) => Object.fromEntries(intestazioni.map((h, i) => [h, (r[i] ?? "").trim()])));
+
+  return { intestazioni, righe, ultimaIncompleta };
 }
 
 /**
