@@ -25,13 +25,19 @@ const piuVecchio = (iso: string | null, minuti: number) => !!iso && Date.parse(i
 export async function AvvisoFileGestionale() {
   const supabase = await getSupabase();
   if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("gestionale_file_stato")
-    .select("file, esito, messaggio, file_modificato_il, controllato_il, problema_dal");
-  if (error || !data?.length) return null;
-  const stati = data as Stato[];
+  const [{ data, error }, rifiuti] = await Promise.all([
+    supabase.from("gestionale_file_stato").select("file, esito, messaggio, file_modificato_il, controllato_il, problema_dal"),
+    // Clienti arrivati ma rifiutati dall'app: lo script non li rimanda a ogni giro.
+    supabase.from("import_batch").select("nome_file, creato_il, righe_totali, righe_errore")
+      .eq("tipo", "soci").gt("righe_errore", 0).gt("creato_il", new Date(Date.now() - 24 * 3600_000).toISOString())
+      .order("creato_il", { ascending: false }).limit(3),
+  ]);
+  const stati = (error ? [] : data ?? []) as Stato[];
 
   const problemi: string[] = [];
+  for (const b of rifiuti.data ?? []) {
+    problemi.push(`Nell'invio clienti del ${dataOra(b.creato_il)} l'app ha rifiutato ${b.righe_errore} righe su ${b.righe_totali}: quei clienti non sono aggiornati.`);
+  }
   const ultimoGiro = stati.map((s) => s.controllato_il).sort().at(-1) ?? null;
   if (piuVecchio(ultimoGiro, MINUTI_SILENZIO)) {
     problemi.push(`Lo script del server dei negozi non si fa sentire dal ${dataOra(ultimoGiro)}: server spento o attività pianificata ferma.`);
