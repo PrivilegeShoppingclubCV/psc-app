@@ -22,20 +22,36 @@ type Stato = {
 
 const piuVecchio = (iso: string | null, minuti: number) => !!iso && Date.parse(iso) < Date.now() - minuti * 60_000;
 
+type Rifiuto = { creato_il: string; righe_totali: number; righe_errore: number };
+
+/**
+ * Invii clienti delle ultime 24 ore con righe rifiutate dall'app (lo script non
+ * le rimanda a ogni giro). La vista della migrazione 20261224160000 conta solo
+ * i clienti non più arrivati bene dopo, così l'avviso si spegne da solo; senza
+ * la vista si ripiega sul conteggio dell'invio.
+ */
+async function clientiRifiutati(supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>>>): Promise<Rifiuto[]> {
+  const vista = await supabase.from("gestionale_clienti_rifiutati")
+    .select("creato_il, righe_totali, righe_errore")
+    .order("creato_il", { ascending: false }).limit(3);
+  if (!vista.error) return vista.data ?? [];
+  const { data } = await supabase.from("import_batch").select("creato_il, righe_totali, righe_errore")
+    .eq("tipo", "soci").gt("righe_errore", 0).gt("creato_il", new Date(Date.now() - 24 * 3600_000).toISOString())
+    .order("creato_il", { ascending: false }).limit(3);
+  return data ?? [];
+}
+
 export async function AvvisoFileGestionale() {
   const supabase = await getSupabase();
   if (!supabase) return null;
   const [{ data, error }, rifiuti] = await Promise.all([
     supabase.from("gestionale_file_stato").select("file, esito, messaggio, file_modificato_il, controllato_il, problema_dal"),
-    // Clienti arrivati ma rifiutati dall'app: lo script non li rimanda a ogni giro.
-    supabase.from("import_batch").select("nome_file, creato_il, righe_totali, righe_errore")
-      .eq("tipo", "soci").gt("righe_errore", 0).gt("creato_il", new Date(Date.now() - 24 * 3600_000).toISOString())
-      .order("creato_il", { ascending: false }).limit(3),
+    clientiRifiutati(supabase),
   ]);
   const stati = (error ? [] : data ?? []) as Stato[];
 
   const problemi: string[] = [];
-  for (const b of rifiuti.data ?? []) {
+  for (const b of rifiuti) {
     problemi.push(`Nell'invio clienti del ${dataOra(b.creato_il)} l'app ha rifiutato ${b.righe_errore} righe su ${b.righe_totali}: quei clienti non sono aggiornati.`);
   }
   const ultimoGiro = stati.map((s) => s.controllato_il).sort().at(-1) ?? null;
