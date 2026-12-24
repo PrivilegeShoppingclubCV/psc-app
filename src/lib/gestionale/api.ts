@@ -60,8 +60,12 @@ export async function riceviCsv(request: Request, funzione: string, nomePredefin
   if (bytes.length === 0) return errore(400, "Il file è vuoto.");
   if (bytes.length > MAX_BYTE) return errore(413, "File troppo grande: esporta solo le righe modificate o dividi il file.");
 
-  const { intestazioni, righe } = leggiCsv(decodificaCsv(bytes));
-  if (righe.length === 0) return errore(400, "Il file non contiene righe dopo l'intestazione.");
+  const { intestazioni, righe, ultimaIncompleta } = leggiCsv(decodificaCsv(bytes));
+  if (righe.length === 0) {
+    return errore(400, ultimaIncompleta
+      ? "L'unica riga del file è incompleta (file letto mentre il gestionale lo scriveva?): riprova al prossimo giro."
+      : "Il file non contiene righe dopo l'intestazione.");
+  }
   if (righe.length > MAX_RIGHE) return errore(413, `Troppe righe (${righe.length}): il massimo è ${MAX_RIGHE}.`);
 
   // Il database ha pochi secondi per ogni chiamata (limite di Supabase per le
@@ -88,7 +92,14 @@ export async function riceviCsv(request: Request, funzione: string, nomePredefin
     sommaEsito(totale, data as Record<string, unknown>);
   }
 
-  return NextResponse.json({ ...totale, ...(pezzi > 1 && { pezzi }), intestazioni });
+  // La riga tagliata non è stata elaborata: lo script la ritrova diversa da
+  // quella intera e la rimanda al giro dopo.
+  return NextResponse.json({
+    ...totale,
+    ...(pezzi > 1 && { pezzi }),
+    ...(ultimaIncompleta && { ultima_riga_incompleta_scartata: true }),
+    intestazioni,
+  });
 }
 
 const RIGHE_PER_CHIAMATA = 200;
