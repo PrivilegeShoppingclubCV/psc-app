@@ -102,7 +102,9 @@ export async function riceviCsv(request: Request, funzione: string, nomePredefin
   });
 }
 
-const RIGHE_PER_CHIAMATA = 200;
+// 200 righe per chiamata andavano oltre il tempo nell'invio completo del 24/12
+// (clienti che passano tutti da importa_soci): 50 ci stanno con margine.
+const RIGHE_PER_CHIAMATA = 50;
 
 /** Somma i conteggi dei pezzi (righe_ok, righe_saltate…); per il resto vale l'ultimo. */
 function sommaEsito(totale: Record<string, unknown>, esito: Record<string, unknown> | null) {
