@@ -87,3 +87,93 @@ export async function salvaTettoFoto(euro: number): Promise<{ ok: boolean; error
   if (!data?.length) return { ok: false, errore: "Impostazione non trovata: esegui prima il file SQL crea-newsletter.sql su Supabase." };
   return { ok: true };
 }
+
+// ─── Riempi fino a N ──────────────────────────────────────────────────────────
+
+/**
+ * Prodotti per riempire la newsletter: disponibili, non nascosti, con prezzo, esclusi quelli già scelti.
+ * - scadenza: la prossima scadenza più vicina (solo prodotti con una scadenza futura)
+ * - valore: valore fermo più alto
+ * - punteggio: lo stesso della vetrina dell'app, valore fermo spinto fino a ×2 dalla scadenza vicina
+ *   (finestra vetrina_finestra_scadenza_giorni, 180 di partenza). Qui contano anche i prodotti senza foto.
+ */
+export async function riempiProdotti(criterio: string, quanti: number, esclusi: string[]): Promise<{ prodotti: ProdottoNL[]; errore?: string }> {
+  const { supabase } = await richiediAdmin();
+  const n = Math.min(100, Math.max(0, Math.floor(Number(quanti) || 0)));
+  if (!n) return { prodotti: [] };
+  const [{ data, error }, { data: imp }] = await Promise.all([
+    supabase
+      .from("prodotti")
+      .select(`${CAMPI}, scadenza_2`)
+      .gt("disponibilita", 0)
+      .gt("prezzo_soci", 0)
+      .eq("nascosto", false)
+      .order("valore_fermo", { ascending: false, nullsFirst: false })
+      .limit(5000),
+    supabase.from("impostazioni").select("valore").eq("chiave", "vetrina_finestra_scadenza_giorni").maybeSingle(),
+  ]);
+  if (error) return { prodotti: [], errore: messaggioDb(error) };
+  const finestra = Math.max(1, Number((imp as { valore?: unknown } | null)?.valore) || 180);
+  const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const giorni = (d: string) => Math.round((Date.parse(d) - Date.parse(oggi)) / 86400000);
+  const via = new Set(esclusi.map((e) => e.replace(/^0+/, "")));
+  const righe = ((data ?? []) as (ProdottoNL & { scadenza_2: string | null })[])
+    .filter((p) => !via.has(p.ean.replace(/^0+/, "")))
+    .map((p) => {
+      const future = [p.scadenza, p.scadenza_2].filter((d): d is string => !!d && d >= oggi).sort();
+      const prossima = future[0] ?? null;
+      const scaduto = !prossima && !!(p.scadenza || p.scadenza_2);
+      const spinta = prossima ? Math.max(0, finestra - giorni(prossima)) / finestra : 0;
+      return { p, prossima, scaduto, punteggio: (p.valore_fermo ?? 0) * (1 + spinta) };
+    })
+    .filter((r) => !r.scaduto);
+  if (criterio === "scadenza") righe.splice(0, righe.length, ...righe.filter((r) => r.prossima).sort((a, b) => a.prossima!.localeCompare(b.prossima!) || b.punteggio - a.punteggio));
+  else if (criterio === "punteggio") righe.sort((a, b) => b.punteggio - a.punteggio);
+  else righe.sort((a, b) => (b.p.valore_fermo ?? 0) - (a.p.valore_fermo ?? 0));
+  return {
+    prodotti: righe.slice(0, n).map(({ p }) => {
+      const { scadenza_2: _s2, ...resto } = p;
+      void _s2;
+      return resto;
+    }),
+  };
+}
+
+// ─── Bozze delle newsletter ───────────────────────────────────────────────────
+
+export type RiepilogoBozza = { foto: number; loghi: number | null; slide: boolean; totale: number };
+
+export async function creaBozza(dataUscita: string): Promise<{ id?: string; errore?: string }> {
+  const { supabase, email } = await richiediAdmin();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataUscita)) return { errore: "Scegli la data di uscita." };
+  const { data, error } = await supabase
+    .from("newsletter_bozze")
+    .insert({ data_uscita: dataUscita, creata_da: email, lavoro: {} })
+    .select("id")
+    .single();
+  if (error) return { errore: /newsletter_bozze/.test(error.message) ? "Manca la tabella delle bozze: esegui il file SQL newsletter-bozze.sql su Supabase." : messaggioDb(error) };
+  return { id: data.id as string };
+}
+
+/** Salva il lavoro della newsletter (senza le foto di partenza, che restano nel browser). */
+export async function salvaBozza(
+  id: string,
+  dati: { lavoro?: unknown; slide?: unknown; dataUscita?: string; completamento?: number; prodotti?: number; stato?: "bozza" | "pronta" },
+): Promise<{ ok: boolean; errore?: string }> {
+  const { supabase } = await richiediAdmin();
+  const riga: Record<string, unknown> = {};
+  if (dati.lavoro !== undefined) riga.lavoro = dati.lavoro;
+  if (dati.slide !== undefined) riga.slide = dati.slide;
+  if (dati.dataUscita && /^\d{4}-\d{2}-\d{2}$/.test(dati.dataUscita)) riga.data_uscita = dati.dataUscita;
+  if (dati.completamento !== undefined) riga.completamento = Math.max(0, Math.min(100, Math.round(dati.completamento)));
+  if (dati.prodotti !== undefined) riga.prodotti = Math.max(0, Math.round(dati.prodotti));
+  if (dati.stato === "bozza" || dati.stato === "pronta") riga.stato = dati.stato;
+  const { error } = await supabase.from("newsletter_bozze").update(riga).eq("id", id);
+  return error ? { ok: false, errore: messaggioDb(error) } : { ok: true };
+}
+
+export async function eliminaBozza(id: string): Promise<{ ok: boolean; errore?: string }> {
+  const { supabase } = await richiediAdmin();
+  const { error } = await supabase.from("newsletter_bozze").delete().eq("id", id);
+  return error ? { ok: false, errore: messaggioDb(error) } : { ok: true };
+}

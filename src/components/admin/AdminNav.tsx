@@ -12,7 +12,7 @@ const GRUPPI: Gruppo[] = [
   {
     titolo: "Catalogo",
     voci: [
-      { href: "/admin/newsletter", label: "Crea newsletter" },
+      { href: "/admin/newsletter", label: "Newsletters" },
       { href: "/admin/prodotti", label: "Prodotti" },
       { href: "/admin/foto", label: "Foto prodotti" },
       { href: "/admin/offerte", label: "Offerte" },

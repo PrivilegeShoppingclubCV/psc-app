@@ -10,12 +10,13 @@
 // Il lavoro si salva da solo in questo browser. Le chiavi (fal, FTP, Brave) le usa solo il server.
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cancella, leggi, salva } from "@/lib/newsletter/archivio";
+import { leggi, salva } from "@/lib/newsletter/archivio";
 import { slugBrand, trovaLogo, urlLogo, type LogoBrand } from "@/lib/newsletter/brand";
 import { euro, prezziSlide } from "@/lib/newsletter/prezzi";
-import type { FotoLavoro, Lavoro, ProdottoNL } from "@/lib/newsletter/tipi";
-import { cercaProdottiNewsletter, prodottiPerEan, salvaTettoFoto, type Filtri } from "./azioni";
+import { completamento, type FotoLavoro, type Lavoro, type ProdottoNL } from "@/lib/newsletter/tipi";
+import { cercaProdottiNewsletter, prodottiPerEan, riempiProdotti, salvaBozza, salvaTettoFoto, type Filtri } from "./azioni";
 import type { SlideIniziale } from "@/components/admin/newsletter/EditorSlide";
 import "./crea-newsletter.css";
 
@@ -24,7 +25,6 @@ const EditorSlide = dynamic(() => import("@/components/admin/newsletter/EditorSl
   loading: () => <div className="cn-editor-carica">Apro l&apos;editor delle slide…</div>,
 });
 
-const CHIAVE_LAVORO = "lavoro";
 const PASSI = ["Prodotti", "Foto", "Loghi", "Controllo", "Slide"] as const;
 
 type Stato = {
@@ -141,38 +141,85 @@ const STATI: Record<FotoLavoro["stato"], string> = {
   errore: "Errore",
 };
 
-export function CreaNewsletter({ date }: { date: { data: string; prodotti: number }[] }) {
-  const [lavoro, setLavoro] = useState<Lavoro>(lavoroNuovo);
+export type BozzaNL = {
+  id: string;
+  data_uscita: string;
+  stato: "bozza" | "pronta";
+  lavoro: Partial<Lavoro> | null;
+  slide: unknown;
+};
+
+/** Il lavoro da mettere nel database: senza le foto di partenza (pesanti), che restano in questo browser. */
+function perDatabase(l: Lavoro): Lavoro {
+  const foto: Record<string, FotoLavoro> = {};
+  for (const [ean, f] of Object.entries(l.foto)) {
+    const { partenza: _p, ...resto } = f;
+    void _p;
+    foto[ean] = resto;
+  }
+  return { ...l, foto };
+}
+
+export function CreaNewsletter({ bozza, date }: { bozza: BozzaNL; date: { data: string; prodotti: number }[] }) {
+  const [lavoro, setLavoro] = useState<Lavoro>(() =>
+    ripulisci({ ...lavoroNuovo(), ...(bozza.lavoro ?? {}), dataNewsletter: bozza.data_uscita } as Lavoro),
+  );
+  const [pronta, setPronta] = useState(bozza.stato === "pronta");
   const [pronto, setPronto] = useState(false);
+  const [salvataggio, setSalvataggio] = useState("");
   const [stato, setStato] = useState<Stato | null>(null);
   const [erroreStato, setErroreStato] = useState("");
   const [editorAperto, setEditorAperto] = useState(false);
   const lavoroRef = useRef(lavoro);
   lavoroRef.current = lavoro;
+  const chiavePartenze = `partenze:${bozza.id}`;
 
-  // Riprende il lavoro salvato in questo browser.
+  // Le foto di partenza di questa newsletter stanno in questo browser.
   useEffect(() => {
-    leggi<Lavoro>(CHIAVE_LAVORO).then((l) => {
-      if (l && l.versione === 1) setLavoro(ripulisci(l));
+    leggi<Record<string, { partenza: string; fonte?: string }>>(chiavePartenze).then((p) => {
+      if (p)
+        setLavoro((l) => {
+          const foto = { ...l.foto };
+          for (const [ean, x] of Object.entries(p)) if (foto[ean] && !foto[ean].partenza) foto[ean] = { ...foto[ean], partenza: x.partenza, fontePartenza: foto[ean].fontePartenza ?? x.fonte };
+          return { ...l, foto };
+        });
       setPronto(true);
     });
     fetch("/api/admin/newsletter/stato", { cache: "no-store" })
       .then((r) => json<Stato>(r))
       .then(setStato)
       .catch((e) => setErroreStato(e.message));
-  }, []);
+  }, [chiavePartenze]);
 
-  // Salvataggio automatico (mezzo secondo dopo l'ultima modifica).
+  // Salvataggio automatico nel database (un secondo e mezzo dopo l'ultima modifica).
+  const perc = completamento(lavoro, pronta);
   useEffect(() => {
     if (!pronto) return;
-    const t = window.setTimeout(() => salva(CHIAVE_LAVORO, { ...lavoro, aggiornatoIl: new Date().toISOString() }), 500);
+    setSalvataggio("Modifiche da salvare…");
+    const t = window.setTimeout(async () => {
+      const partenze: Record<string, { partenza: string; fonte?: string }> = {};
+      for (const [ean, f] of Object.entries(lavoro.foto)) if (f.partenza) partenze[ean] = { partenza: f.partenza, fonte: f.fontePartenza };
+      salva(chiavePartenze, partenze);
+      const r = await salvaBozza(bozza.id, {
+        lavoro: perDatabase(lavoro),
+        dataUscita: lavoro.dataNewsletter,
+        completamento: perc,
+        prodotti: lavoro.prodotti.length,
+        stato: pronta ? "pronta" : "bozza",
+      });
+      setSalvataggio(r.ok ? `Salvata alle ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}` : `Non salvata: ${r.errore}`);
+    }, 1500);
     return () => window.clearTimeout(t);
-  }, [lavoro, pronto]);
+  }, [lavoro, pronto, pronta, perc, bozza.id, chiavePartenze]);
 
   const aggiorna = useCallback((fn: (l: Lavoro) => Lavoro) => setLavoro((l) => fn(l)), []);
   const setFoto = useCallback(
     (ean: string, patch: Partial<FotoLavoro>) =>
       setLavoro((l) => ({ ...l, foto: { ...l.foto, [ean]: { ...(l.foto[ean] ?? { stato: "manca" }), ...patch } } })),
+    [],
+  );
+  const segnaLoghi = useCallback(
+    (n: number) => setLavoro((l) => (l.loghiOk === n ? l : { ...l, loghiOk: n })),
     [],
   );
   const vaiA = (passo: number) => {
@@ -181,17 +228,21 @@ export function CreaNewsletter({ date }: { date: { data: string; prodotti: numbe
     window.scrollTo({ top: 0 });
   };
 
-  const ricomincia = async () => {
-    if (!window.confirm("Ricominciare da zero? Prodotti scelti, foto da approvare e slide di questo lavoro si perdono (le foto già sul sito restano).")) return;
-    await cancella(CHIAVE_LAVORO);
-    await cancella("editor-slide");
-    setLavoro(lavoroNuovo());
-  };
-
-  if (!pronto) return <p className="admin-vuoto">Carico il lavoro salvato…</p>;
+  if (!pronto) return <p className="admin-vuoto">Apro la newsletter…</p>;
 
   return (
     <div className="cn">
+      <div className="cn-testa">
+        <Link href="/admin/newsletter" className="psc-btn psc-btn--ghost admin-btn--small">← Tutte le newsletter</Link>
+        <div className="cn-progresso" title={`Completata al ${perc}%`}>
+          <div className="cn-progresso__barra"><span style={{ width: `${perc}%` }} /></div>
+          <span className="t-caption">{perc}% · {salvataggio || "Salvata"}</span>
+        </div>
+        <label className="cn-pronta">
+          <input type="checkbox" checked={pronta} onChange={(e) => setPronta(e.target.checked)} /> Pronta per l&apos;uscita
+        </label>
+      </div>
+
       <ol className="cn-passi" aria-label="Passaggi">
         {PASSI.map((nome, i) => (
           <li key={nome}>
@@ -205,11 +256,6 @@ export function CreaNewsletter({ date }: { date: { data: string; prodotti: numbe
             </button>
           </li>
         ))}
-        <li className="cn-passi__fine">
-          <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" onClick={ricomincia}>
-            Ricomincia da zero
-          </button>
-        </li>
       </ol>
 
       <Configurazione stato={stato} errore={erroreStato} />
@@ -218,13 +264,15 @@ export function CreaNewsletter({ date }: { date: { data: string; prodotti: numbe
       {lavoro.passo === 1 && (
         <PassoFoto lavoro={lavoro} lavoroRef={lavoroRef} setFoto={setFoto} stato={stato} setStato={setStato} avanti={() => vaiA(2)} />
       )}
-      {lavoro.passo === 2 && <PassoLoghi lavoro={lavoro} aggiorna={aggiorna} avanti={() => vaiA(3)} />}
+      {lavoro.passo === 2 && <PassoLoghi lavoro={lavoro} aggiorna={aggiorna} segnaLoghi={segnaLoghi} avanti={() => vaiA(3)} />}
       {lavoro.passo >= 3 && (
-        <PassoControllo lavoro={lavoro} aggiorna={aggiorna} fotoBase={stato?.fotoBase} indietro={vaiA} avanti={() => vaiA(4)} />
+        <PassoControllo lavoro={lavoro} aggiorna={aggiorna} segnaLoghi={segnaLoghi} fotoBase={stato?.fotoBase} indietro={vaiA} avanti={() => vaiA(4)} />
       )}
       {editorAperto && (
         <EditorAperto
           lavoro={lavoro}
+          bozza={bozza}
+          onSlideCreate={() => setLavoro((l) => (l.slideCreate ? l : { ...l, slideCreate: true }))}
           onChiudi={() => {
             setEditorAperto(false);
             aggiorna((l) => ({ ...l, passo: 3 }));
@@ -267,6 +315,11 @@ const FILTRI_PRODOTTI = [
   { value: "con_foto", label: "Disponibili con foto" },
   { value: "tutti", label: "Tutti, anche esauriti" },
 ];
+const CRITERI = [
+  { value: "punteggio", label: "Punteggio (prima in newsletter)" },
+  { value: "scadenza", label: "Scadenza più vicina" },
+  { value: "valore", label: "Valore fermo più alto" },
+];
 const ORDINI = [
   { value: "valore", label: "Valore fermo più alto" },
   { value: "scadenza", label: "Scadenza più vicina" },
@@ -291,6 +344,8 @@ function PassoProdotti({
   const [msg, setMsg] = useState("");
   const [cercando, setCercando] = useState(false);
   const [ean, setEan] = useState("");
+  const [fino, setFino] = useState(10);
+  const [criterio, setCriterio] = useState("punteggio");
 
   const scelti = new Set(lavoro.prodotti.map((p) => p.ean));
   const aggiungi = (lista: ProdottoNL[]) =>
@@ -333,10 +388,33 @@ function PassoProdotti({
     else setEan(r.mancanti.join("\n"));
   };
 
+  const riempi = async () => {
+    const mancano = fino - lavoro.prodotti.length;
+    if (mancano <= 0) return setMsg(`Ci sono già ${lavoro.prodotti.length} prodotti.`);
+    setCercando(true);
+    const r = await riempiProdotti(criterio, mancano, lavoro.prodotti.map((p) => p.ean));
+    setCercando(false);
+    if (r.errore) return setMsg(r.errore);
+    aggiungi(r.prodotti);
+    setMsg(`Aggiunti ${r.prodotti.length} prodotti per ${CRITERI.find((c) => c.value === criterio)?.label.toLowerCase()}.`);
+  };
+
   return (
     <>
       <section className="admin-card">
         <h2 className="t-title">Scegli i prodotti</h2>
+        <div className="cn-riempi">
+          <span>Riempi fino a</span>
+          <input type="number" min={1} max={100} className="psc-field__input admin-input--small" value={fino} onChange={(e) => setFino(Number(e.target.value) || 0)} aria-label="Quanti prodotti in tutto" />
+          <span>prodotti con</span>
+          <select className="psc-field__input admin-input--small" value={criterio} onChange={(e) => setCriterio(e.target.value)} aria-label="Come scegliere i prodotti">
+            {CRITERI.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+          <button type="button" className="psc-btn psc-btn--secondary admin-btn--small" disabled={cercando || fino <= lavoro.prodotti.length} onClick={riempi}>
+            Riempi ({Math.max(0, fino - lavoro.prodotti.length)})
+          </button>
+          <span className="t-caption">Aggiunge solo prodotti disponibili e non ancora scelti. Il punteggio è quello della vetrina: valore fermo spinto dalla scadenza vicina.</span>
+        </div>
         <form className="cn-filtri" onSubmit={cerca}>
           <div className="psc-field">
             <label className="psc-field__label" htmlFor="cn-cerca">Cerca</label>
@@ -415,8 +493,8 @@ function PassoProdotti({
         <div className="admin-azioni">
           <h2 className="t-title">Nella newsletter ({lavoro.prodotti.length})</h2>
           <div className="psc-field">
-            <label className="psc-field__label" htmlFor="cn-data">Data newsletter</label>
-            <input id="cn-data" type="date" className="psc-field__input" value={lavoro.dataNewsletter} onChange={(e) => aggiorna((l) => ({ ...l, dataNewsletter: e.target.value }))} />
+            <label className="psc-field__label" htmlFor="cn-data">Data di uscita</label>
+            <input id="cn-data" type="date" className="psc-field__input" value={lavoro.dataNewsletter} onChange={(e) => e.target.value && aggiorna((l) => ({ ...l, dataNewsletter: e.target.value }))} />
           </div>
         </div>
         {lavoro.prodotti.length === 0 ? (
@@ -813,7 +891,7 @@ function logoDi(p: ProdottoNL, loghi: LogoBrand[], scelto: Record<string, string
   return trovaLogo(p.marca, p.descrizione, loghi);
 }
 
-function PassoLoghi({ lavoro, aggiorna, avanti }: { lavoro: Lavoro; aggiorna: (fn: (l: Lavoro) => Lavoro) => void; avanti: () => void }) {
+function PassoLoghi({ lavoro, aggiorna, segnaLoghi, avanti }: { lavoro: Lavoro; aggiorna: (fn: (l: Lavoro) => Lavoro) => void; segnaLoghi: (n: number) => void; avanti: () => void }) {
   const { loghi, errore, carica } = useLoghi();
   const [invio, setInvio] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
@@ -857,6 +935,10 @@ function PassoLoghi({ lavoro, aggiorna, avanti }: { lavoro: Lavoro; aggiorna: (f
       }
       return { ...l, logoScelto };
     });
+
+  useEffect(() => {
+    if (loghi) segnaLoghi(lavoro.prodotti.filter((p) => logoDi(p, loghi, lavoro.logoScelto) || lavoro.logoScelto[p.ean] === "").length);
+  }, [loghi, lavoro.prodotti, lavoro.logoScelto, segnaLoghi]);
 
   if (!loghi) return <section className="admin-card"><p>Leggo la libreria dei loghi…</p></section>;
   const mancanti = brand.filter((b) => !b.prodotti.some((p) => logoDi(p, loghi, lavoro.logoScelto)));
@@ -915,12 +997,14 @@ function PassoLoghi({ lavoro, aggiorna, avanti }: { lavoro: Lavoro; aggiorna: (f
 function PassoControllo({
   lavoro,
   aggiorna,
+  segnaLoghi,
   fotoBase,
   indietro,
   avanti,
 }: {
   lavoro: Lavoro;
   aggiorna: (fn: (l: Lavoro) => Lavoro) => void;
+  segnaLoghi: (n: number) => void;
   fotoBase?: string;
   indietro: (passo: number) => void;
   avanti: () => void;
@@ -941,6 +1025,10 @@ function PassoControllo({
       vivo = false;
     };
   }, [base, lavoro.prodotti]);
+
+  useEffect(() => {
+    if (loghi) segnaLoghi(lavoro.prodotti.filter((p) => logoDi(p, loghi, lavoro.logoScelto) || lavoro.logoScelto[p.ean] === "").length);
+  }, [loghi, lavoro.prodotti, lavoro.logoScelto, segnaLoghi]);
 
   const senzaFoto = lavoro.prodotti.filter((p) => fotoOk[p.ean] === false).length;
   const senzaLogo = loghi ? lavoro.prodotti.filter((p) => !logoDi(p, loghi, lavoro.logoScelto) && lavoro.logoScelto[p.ean] !== "").length : 0;
@@ -994,19 +1082,37 @@ function PassoControllo({
 
 // ─── 5. Slide ─────────────────────────────────────────────────────────────────
 
-function EditorAperto({ lavoro, onChiudi }: { lavoro: Lavoro; onChiudi: () => void }) {
+function EditorAperto({ lavoro, bozza, onSlideCreate, onChiudi }: { lavoro: Lavoro; bozza: BozzaNL; onSlideCreate: () => void; onChiudi: () => void }) {
   const { loghi } = useLoghi();
+  const timer = useRef<number | undefined>(undefined);
   if (!loghi) return <div className="cn-editor-carica">Preparo le slide…</div>;
   const iniziali: SlideIniziale[] = lavoro.prodotti.map((p) => {
     const pr = prezziSlide(p);
     const logo = logoDi(p, loghi, lavoro.logoScelto);
     return { ean: p.ean, descrizione: p.descrizione, listino: pr.listino, tesserati: pr.tesserati, sconto: pr.sconto, logoUrl: logo ? urlLogo(logo) : null };
   });
-  // Stessi prodotti, loghi e data = si riprende il lavoro salvato nell'editor.
-  const firma = JSON.stringify([lavoro.creatoIl, iniziali.map((s) => [s.ean, s.logoUrl, s.tesserati])]);
+  // Stessi prodotti, loghi e prezzi = si riprendono le slide salvate.
+  const firma = JSON.stringify([bozza.id, iniziali.map((s) => [s.ean, s.logoUrl, s.tesserati])]);
+  // Nel database vanno le slide senza le immagini caricate a mano (troppo pesanti): restano in questo browser.
+  const salvaNelDatabase = (dati: unknown) => {
+    onSlideCreate();
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const leggero = JSON.parse(JSON.stringify(dati, (_k, v) => (typeof v === "string" && v.startsWith("data:") && v.length > 20000 ? "" : v)));
+      salvaBozza(bozza.id, { slide: leggero });
+    }, 2500);
+  };
   return (
     <div className="nl-editor">
-      <EditorSlide iniziali={iniziali} firma={firma} dataIniziale={lavoro.dataNewsletter} onChiudi={onChiudi} />
+      <EditorSlide
+        iniziali={iniziali}
+        firma={firma}
+        chiave={`editor-slide:${bozza.id}`}
+        salvatoNelDatabase={bozza.slide}
+        onSalvato={salvaNelDatabase}
+        dataIniziale={lavoro.dataNewsletter}
+        onChiudi={onChiudi}
+      />
     </div>
   );
 }
