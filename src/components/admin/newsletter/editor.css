@@ -1,0 +1,40 @@
+/*
+ * Stili dell'editor slide (Admin → Crea newsletter), lo stesso del generatore newsletter.
+ * Tailwind solo per le classi usate in EditorSlide.tsx, senza il "preflight" globale:
+ * l'azzeramento degli stili vale solo dentro .nl-editor, così il resto dell'app non cambia.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./EditorSlide.tsx";
+
+@font-face { font-family: "Sansumi"; src: url("/newsletter/fonts/Sansumi-UltraLight.ttf") format("truetype"); font-weight: 200; font-style: normal; font-display: swap; }
+@font-face { font-family: "Sansumi"; src: url("/newsletter/fonts/Sansumi-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Sansumi"; src: url("/newsletter/fonts/Sansumi-DemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Sansumi"; src: url("/newsletter/fonts/Sansumi-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+
+@layer base {
+  .nl-editor { position: fixed; inset: 0; z-index: 1000; background: #e8e8ec; color: #111; font-family: system-ui, -apple-system, sans-serif; line-height: 1.5; }
+  .nl-editor *, .nl-editor ::before, .nl-editor ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+  .nl-editor button, .nl-editor input, .nl-editor select, .nl-editor textarea { font: inherit; color: inherit; background-color: transparent; border-radius: 0; letter-spacing: inherit; }
+  .nl-editor button, .nl-editor [role="button"] { cursor: pointer; }
+  .nl-editor button:disabled { cursor: default; }
+  .nl-editor img, .nl-editor svg, .nl-editor canvas { display: block; vertical-align: middle; }
+  .nl-editor img { max-width: none; }
+  .nl-editor input::placeholder, .nl-editor textarea::placeholder { color: #9ca3af; opacity: 1; }
+  .nl-editor h1, .nl-editor h2, .nl-editor h3, .nl-editor h4 { font-size: inherit; font-weight: inherit; }
+  .nl-editor ol, .nl-editor ul { list-style: none; }
+  .nl-editor [hidden] { display: none !important; }
+}
+
+@keyframes fal-scan { 0% { transform: translateY(-100%); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(220%); opacity: 0; } }
+@keyframes fal-pulse-soft { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
+.nl-editor .fal-generating-overlay { position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; border-radius: inherit; background: rgba(20, 40, 28, 0.28); backdrop-filter: blur(2px) saturate(0.55); }
+.nl-editor .fal-generating-overlay::before { content: ""; position: absolute; left: 0; right: 0; height: 38%; background: linear-gradient(180deg, transparent 0%, rgba(79, 141, 83, 0.18) 40%, rgba(255, 255, 255, 0.45) 50%, rgba(79, 141, 83, 0.18) 60%, transparent 100%); animation: fal-scan 2.2s ease-in-out infinite; }
+.nl-editor .fal-generating-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
+@media (max-width: 1023px) { .nl-editor input, .nl-editor textarea, .nl-editor select { font-size: 16px !important; } }
+
+/* Le regole generali dell'app (button { font: inherit }, img/svg { display: block }) non hanno layer
+   e vincerebbero sulle classi Tailwind: dentro l'editor si torna ai layer qui sopra. */
+.nl-editor button, .nl-editor input, .nl-editor select, .nl-editor textarea { font: revert-layer; }
+.nl-editor img, .nl-editor svg { display: revert-layer; }
