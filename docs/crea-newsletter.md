@@ -46,3 +46,12 @@ foto, aggiunge il tetto di spesa e la funzione `foto_spesa_oggi()`.
 L'editor (`src/components/admin/newsletter/EditorSlide.tsx`) è il generatore newsletter quasi com'era, con Tailwind.
 Tailwind è caricato solo da `editor.css`, con le sole classi di quel file e senza il preflight globale: il resto
 dell'app non cambia. `postcss.config.mjs` serve solo a questo.
+
+## Newsletters con bozze (dal 25/12)
+
+- `/admin/newsletter` ora è l'elenco **Newsletters**: newsletter programmate per data di uscita, con barra di completamento, e quelle già uscite.
+- «Crea nuova newsletter» chiede la data di uscita e apre `/admin/newsletter/<id>`.
+- Le bozze stanno nella tabella `newsletter_bozze` (solo admin, RLS). Si salvano da sole: prodotti, foto, loghi e slide. Le foto di partenza restano solo nel browser (IndexedDB `partenze:<id>`), perché sono pesanti.
+- «Riempi fino a N» aggiunge prodotti disponibili non ancora scelti per punteggio (come la vetrina), scadenza vicina o valore fermo.
+- Completamento: prodotti 10%, foto pronte 40%, loghi 20%, slide create 20%, «Pronta per l'uscita» 10%.
+- SQL: `supabase/migrations/20261225180000_newsletter_bozze.sql`, da eseguire prima del merge.

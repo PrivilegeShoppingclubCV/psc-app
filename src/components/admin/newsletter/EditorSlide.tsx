@@ -444,8 +444,6 @@ const COMPACT_MQ = "(max-width: 1023px)";
 const MOBILE_NAV_H = "3.5rem";
 /** One .pscn file is one slide. Legacy newsletters were a single .pscnl with every slide. */
 const SLIDE_EXT = "pscn";
-/** Chiave del salvataggio automatico dell'editor (IndexedDB). */
-export const CHIAVE_EDITOR = "editor-slide";
 const SLIDE_KIND = "pscn";
 
 type SaveAction = "this" | "all" | "bundle";
@@ -2189,14 +2187,24 @@ type SalvataggioEditor = {
   slideH: number;
   cardShadow: CardShadow;
   newsletterDate: string;
+  quando?: number;
 };
 
 export default function EditorSlide({
   iniziali,
   firma,
   dataIniziale,
+  chiave,
+  salvatoNelDatabase,
+  onSalvato,
   onChiudi,
 }: {
+  /** Dove si salva in questo browser (una chiave per newsletter). */
+  chiave: string;
+  /** Le slide salvate nel database: si usano se in questo browser non c'è niente. */
+  salvatoNelDatabase?: unknown;
+  /** Chiamata dopo ogni salvataggio, per copiare le slide nel database. */
+  onSalvato?: (dati: SalvataggioEditor) => void;
   /** Slide da creare la prima volta (dai prodotti scelti). */
   iniziali: SlideIniziale[];
   /** Cambia quando cambiano i prodotti: con la stessa firma si riprende il lavoro salvato. */
@@ -2738,8 +2746,11 @@ export default function EditorSlide({
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const s = await leggi<SalvataggioEditor>(CHIAVE_EDITOR);
+      const locale = await leggi<SalvataggioEditor & { quando?: number }>(chiave);
       if (!vivo) return;
+      const remoto = (salvatoNelDatabase ?? null) as (SalvataggioEditor & { quando?: number }) | null;
+      // Vince il salvataggio più recente tra questo browser e il database.
+      const s = locale && remoto ? ((locale.quando ?? 0) >= (remoto.quando ?? 0) ? locale : remoto) : locale ?? remoto;
       if (s && s.firma === firma && Array.isArray(s.slides) && s.slides.length) {
         setSlides(s.slides);
         setCurrent(Math.min(Math.max(0, s.current || 0), s.slides.length - 1));
@@ -2762,8 +2773,9 @@ export default function EditorSlide({
   useEffect(() => {
     if (!pronto) return;
     const t = window.setTimeout(async () => {
-      const dati: SalvataggioEditor = { firma, slides, current, slideH, cardShadow, newsletterDate };
-      const ok = await salva(CHIAVE_EDITOR, dati);
+      const dati: SalvataggioEditor = { firma, slides, current, slideH, cardShadow, newsletterDate, quando: Date.now() };
+      const ok = await salva(chiave, dati);
+      onSalvato?.(dati);
       setSalvatoMsg(ok ? `Salvato alle ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}` : "Salvataggio automatico non riuscito");
     }, 800);
     return () => window.clearTimeout(t);
@@ -3169,7 +3181,7 @@ export default function EditorSlide({
               <RefreshCcw size={13} /> Rifai le slide dai prodotti
             </button>
           )}
-          {salvatoMsg && <p style={{ fontSize: 10, color: "#999", margin: 0 }}>{salvatoMsg} · resta in questo browser anche chiudendo la pagina</p>}
+          {salvatoMsg && <p style={{ fontSize: 10, color: "#999", margin: 0 }}>{salvatoMsg} · anche chiudendo la pagina</p>}
           <div className="flex gap-2">
             <button type="button" className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded border text-xs font-medium hover:bg-gray-50 transition-colors disabled:opacity-40" style={{ borderColor: "#e2e2e6", color: "#555" }} disabled={exporting} onClick={() => openSaveModal("this")}>
               <Save size={13} /> Salva questa

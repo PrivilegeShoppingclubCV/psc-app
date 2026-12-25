@@ -59,4 +59,16 @@ export type Lavoro = {
   /** slug del logo scelto a mano per un EAN ("" = nessun logo). */
   logoScelto: Record<string, string>;
   dataNewsletter: string;
+  /** Quanti prodotti hanno il logo a posto (o «nessun logo» scelto), l'ultima volta che si è guardato. */
+  loghiOk?: number;
+  /** Le slide sono state create almeno una volta nell'editor. */
+  slideCreate?: boolean;
 };
+
+/** Completamento della newsletter, 0-100: prodotti 10, foto 40, loghi 20, slide 20, segnata pronta 10. */
+export function completamento(l: Lavoro, pronta: boolean): number {
+  const n = l.prodotti.length;
+  if (!n) return 0;
+  const foto = l.prodotti.filter((p) => ["sul_sito", "caricata"].includes(l.foto[p.ean]?.stato ?? "")).length;
+  return Math.round(10 + (40 * foto) / n + (20 * Math.min(n, l.loghiOk ?? 0)) / n + (l.slideCreate ? 20 : 0) + (pronta ? 10 : 0));
+}
