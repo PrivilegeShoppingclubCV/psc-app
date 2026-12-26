@@ -1,11 +1,13 @@
-// POST /api/admin/newsletter/carica   body { ean, sourceUrl, generationId? }
+// POST /api/admin/newsletter/carica   body { ean, sourceUrl, generationId?, taglio? }
 //
 // Mette sul sito (FTP Aruba) la foto approvata, come «Conferma e carica» dello strumento foto:
 //   FTP_DIR/<EAN>.png            quadrato PNG 2K scaricato qui da fal (troppo grande per passare dal browser)
 //   FTP_DIR/verticali/<EAN>.jpg  verticale 4:5 1080×1350 per l'app, ricavata qui con sharp
+//                                (taglio = zoom/spostamento scelti nel passo Foto; il PNG resta intero)
 // poi la segna "sul sito" nel registro e la collega al prodotto in psc-app.
 import { EAN_RE, richiediAccessoFoto, rispondi } from "@/lib/newsletter/server/accesso";
 import { urlDiFal } from "@/lib/newsletter/server/indirizzi";
+import { rettangoloTaglio, taglioValido } from "@/lib/newsletter/taglio";
 import { HTACCESS, ftpMessage, publicBaseUrl, putFiles, variabiliFtpMancanti, type ErroreStato } from "@/lib/newsletter/server/ftp";
 
 export const runtime = "nodejs";
@@ -40,7 +42,10 @@ export async function POST(req: Request) {
   try {
     const png = await pngDaFal(body.sourceUrl);
     const { default: sharp } = await import("sharp");
+    const meta = await sharp(png).metadata();
+    const rett = rettangoloTaglio(meta.width ?? 2048, meta.height ?? 2048, taglioValido(body.taglio));
     const verticale = await sharp(png)
+      .extract(rett)
       .resize(1080, 1350, { fit: "cover", position: "centre", kernel: "lanczos3" })
       .flatten({ background: "#ffffff" })
       .jpeg({ quality: 80, mozjpeg: true })
