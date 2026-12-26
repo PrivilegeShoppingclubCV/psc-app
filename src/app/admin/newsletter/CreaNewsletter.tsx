@@ -16,6 +16,7 @@ import { leggi, salva } from "@/lib/newsletter/archivio";
 import { slugBrand, trovaLogo, urlLogo, type LogoBrand } from "@/lib/newsletter/brand";
 import { euro, prezziSlide } from "@/lib/newsletter/prezzi";
 import { completamento, type FotoLavoro, type Lavoro, type ProdottoNL } from "@/lib/newsletter/tipi";
+import { TAGLIO_BASE, ZOOM_MAX, eTaglioBase, rettangoloTaglio, taglioValido, type Taglio } from "@/lib/newsletter/taglio";
 import { cercaProdottiNewsletter, prodottiPerEan, riempiProdotti, salvaBozza, salvaTettoFoto, type Filtri } from "./azioni";
 import type { SlideIniziale } from "@/components/admin/newsletter/EditorSlide";
 import "./crea-newsletter.css";
@@ -524,6 +525,82 @@ function PassoProdotti({
 
 // ─── 2. Foto ──────────────────────────────────────────────────────────────────
 
+/**
+ * Anteprima del taglio verticale 4:5 per l'app, con zoom e spostamento (anche trascinando).
+ * La foto 2K resta intera: il taglio lo fa il server al caricamento, con lo stesso calcolo.
+ */
+function TaglioVerticale({ src, taglio, disabilitato, onCambia }: { src: string; taglio: Taglio; disabilitato: boolean; onCambia: (t: Taglio) => void }) {
+  const [dim, setDim] = useState<{ w: number; h: number } | null>(null);
+  const trascina = useRef<{ px: number; py: number; t: Taglio } | null>(null);
+  const L = 140;
+  const A = 175;
+  const r = dim ? rettangoloTaglio(dim.w, dim.h, taglio) : null;
+  const scala = r ? L / r.width : 1;
+  const cambia = (parz: Partial<Taglio>) => onCambia(taglioValido({ ...taglio, ...parz }));
+  return (
+    <div className="cn-taglio">
+      <div
+        className="cn-taglio__box"
+        style={{ width: L, height: A, cursor: disabilitato ? "default" : "grab" }}
+        onPointerDown={(e) => {
+          if (disabilitato || !dim) return;
+          (e.target as Element).setPointerCapture?.(e.pointerId);
+          trascina.current = { px: e.clientX, py: e.clientY, t: taglio };
+        }}
+        onPointerMove={(e) => {
+          const d = trascina.current;
+          if (!d || !dim) return;
+          const base = rettangoloTaglio(dim.w, dim.h, d.t);
+          const liberoX = (dim.w - base.width) / 2;
+          const liberoY = (dim.h - base.height) / 2;
+          const s = L / base.width;
+          // Trascino la foto: verso destra = taglio verso sinistra.
+          onCambia(taglioValido({
+            ...d.t,
+            x: liberoX > 0 ? d.t.x - (e.clientX - d.px) / s / liberoX : 0,
+            y: liberoY > 0 ? d.t.y - (e.clientY - d.py) / s / liberoY : 0,
+          }));
+        }}
+        onPointerUp={() => (trascina.current = null)}
+        onPointerCancel={() => (trascina.current = null)}
+      >
+        <img
+          src={src}
+          alt="Taglio verticale"
+          draggable={false}
+          onLoad={(e) => setDim({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          style={r && dim ? { width: dim.w * scala, height: dim.h * scala, left: -r.left * scala, top: -r.top * scala } : { width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      </div>
+      {!disabilitato && (
+        <div className="cn-taglio__comandi">
+          <label>
+            Zoom {taglio.zoom.toFixed(1)}×
+            <input type="range" min={1} max={ZOOM_MAX} step={0.05} value={taglio.zoom} onChange={(e) => cambia({ zoom: Number(e.target.value) })} />
+          </label>
+          <label>
+            ↔
+            <input type="range" min={-1} max={1} step={0.01} value={taglio.x} onChange={(e) => cambia({ x: Number(e.target.value) })} />
+          </label>
+          <label>
+            ↕
+            <input type="range" min={-1} max={1} step={0.01} value={taglio.y} onChange={(e) => cambia({ y: Number(e.target.value) })} />
+          </label>
+          {!eTaglioBase(taglio) && (
+            <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" onClick={() => onCambia(TAGLIO_BASE)}>Rimetti al centro</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Ricerca manuale: Google Immagini con marca e descrizione (l'EAN da solo spesso non trova immagini). */
+function urlGoogleImmagini(p: ProdottoNL) {
+  const q = [p.marca, p.descrizione].filter(Boolean).join(" ").trim() || p.ean;
+  return `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`;
+}
+
 function PassoFoto({
   lavoro,
   lavoroRef,
@@ -595,7 +672,7 @@ function PassoFoto({
         setFoto(p.ean, { stato: "manca", partenza: await comprimi(d.immagine), fontePartenza: d.fonte });
         return true;
       }
-      setFoto(p.ean, { stato: "errore", messaggio: `${d.message || "Foto di partenza non trovata"}: incollala (Ctrl+V sulla riga) o caricala.` });
+      setFoto(p.ean, { stato: "errore", messaggio: `${d.message || "Foto di partenza non trovata"}: cercala con Google e incollala (Ctrl+V sulla riga), oppure caricala.` });
     } catch (e) {
       setFoto(p.ean, { stato: "errore", messaggio: (e as Error).message });
     }
@@ -606,7 +683,7 @@ function PassoFoto({
     let f = lavoroRef.current.foto[p.ean];
     if (!f?.partenza) {
       if (!stato?.ricerca) {
-        setFoto(p.ean, { stato: "errore", messaggio: "Manca la foto di partenza: incollala (Ctrl+V sulla riga) o caricala." });
+        setFoto(p.ean, { stato: "errore", messaggio: "Manca la foto di partenza: cercala con Google e incollala (Ctrl+V sulla riga), oppure caricala." });
         return;
       }
       if (!(await cercaPartenza(p))) return;
@@ -665,7 +742,7 @@ function PassoFoto({
         fetch("/api/admin/newsletter/carica", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ean: p.ean, sourceUrl: f.falUrl, generationId: f.generationId }),
+          body: JSON.stringify({ ean: p.ean, sourceUrl: f.falUrl, generationId: f.generationId, taglio: f.taglio ?? TAGLIO_BASE }),
         }).then((r) => json<{ url: string; inApp: boolean | null }>(r));
       try {
         let d;
@@ -811,6 +888,22 @@ function PassoFoto({
                 <figcaption>{sulSito ? "Sul sito" : x.falUrl ? "Generata" : "Risultato"}</figcaption>
               </figure>
 
+              <figure className="cn-foto__img cn-foto__img--verticale">
+                {x.falUrl && !sulSito ? (
+                  <TaglioVerticale
+                    src={x.falUrl}
+                    taglio={x.taglio ?? TAGLIO_BASE}
+                    disabilitato={x.stato !== "da_approvare"}
+                    onCambia={(t) => setFoto(p.ean, { taglio: t })}
+                  />
+                ) : sulSito ? (
+                  <img src={`${fotoBase}/verticali/${p.ean}.jpg?v=${lavoro.aggiornatoIl}`} alt="Taglio per l'app sul sito" />
+                ) : (
+                  <span>—</span>
+                )}
+                <figcaption>Taglio per l&apos;app</figcaption>
+              </figure>
+
               <div className="cn-foto__azioni">
                 {!sulSito && (
                   <input
@@ -831,6 +924,17 @@ function PassoFoto({
                 )}
                 {!sulSito && stato?.ricerca && (
                   <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" disabled={occupata} onClick={() => cercaPartenza(p)}>Cerca foto di partenza</button>
+                )}
+                {!sulSito && (
+                  <a
+                    className="psc-btn psc-btn--ghost admin-btn--small"
+                    href={urlGoogleImmagini(p)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Apre Google Immagini in una nuova scheda: copia la foto giusta e incollala sulla riga (Ctrl+V)"
+                  >
+                    Cerca con Google ↗
+                  </a>
                 )}
                 {!sulSito && (
                   <label className="psc-btn psc-btn--ghost admin-btn--small">

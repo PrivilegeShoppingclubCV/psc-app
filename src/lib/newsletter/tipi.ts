@@ -45,6 +45,8 @@ export type FotoLavoro = {
   generationId?: number | null;
   prompt?: string;
   messaggio?: string;
+  /** Zoom e spostamento del taglio verticale per l'app (l'originale resta intero). */
+  taglio?: import("./taglio").Taglio;
   /** Rifare anche se è già sul sito. */
   rifai?: boolean;
 };
