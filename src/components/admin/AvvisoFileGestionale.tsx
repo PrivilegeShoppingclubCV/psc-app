@@ -11,7 +11,7 @@ import { getSupabase } from "@/lib/dati";
 
 const MINUTI_PROBLEMA = 60; // un file che non passa da più di un'ora
 const MINUTI_SILENZIO = 30; // lo script gira ogni pochi minuti
-const ORE_FILE_FERMO = 3; // l'export clienti di ReadyPro è orario
+const ORE_FILE_FERMO = 3; // l'export clienti di ReadyPro è orario (ore dentro l'orario dell'export)
 
 const NOMI: Record<string, string> = { clienti: "clienti.csv", vendite: "vendite.csv", righe: "righe degli scontrini" };
 
@@ -41,6 +41,19 @@ async function clientiRifiutati(supabase: NonNullable<Awaited<ReturnType<typeof 
   return data ?? [];
 }
 
+/**
+ * clienti.csv non riscritto da più di ORE_FILE_FERMO ore, contando solo le ore
+ * in cui ReadyPro esporta (impostazione gestionale_orario_export, migrazione
+ * 20261226100000): di notte i negozi sono chiusi e l'export si ferma. Senza la
+ * funzione nel database conta tutte le ore, come prima.
+ */
+async function clientiFermo(supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>>>, modificato: string | null) {
+  if (!piuVecchio(modificato, ORE_FILE_FERMO * 60)) return false;
+  const { data, error } = await supabase.rpc("minuti_in_orario_export", { p_da: modificato, p_a: new Date().toISOString() });
+  if (error || typeof data !== "number") return true;
+  return data > ORE_FILE_FERMO * 60;
+}
+
 export async function AvvisoFileGestionale() {
   const supabase = await getSupabase();
   if (!supabase) return null;
@@ -61,7 +74,7 @@ export async function AvvisoFileGestionale() {
   for (const s of stati) {
     if (piuVecchio(s.problema_dal, MINUTI_PROBLEMA)) {
       problemi.push(`Il file ${NOMI[s.file] ?? s.file} non arriva all'app dal ${dataOra(s.problema_dal)}: ${s.messaggio ?? s.esito}`);
-    } else if (s.file === "clienti" && !s.problema_dal && piuVecchio(s.file_modificato_il, ORE_FILE_FERMO * 60)) {
+    } else if (s.file === "clienti" && !s.problema_dal && await clientiFermo(supabase, s.file_modificato_il)) {
       problemi.push(`ReadyPro non riscrive ${NOMI.clienti} dal ${dataOra(s.file_modificato_il)}: l'export orario dei clienti sembra fermo.`);
     }
   }
