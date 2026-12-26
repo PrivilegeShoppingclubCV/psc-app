@@ -524,6 +524,12 @@ function PassoProdotti({
 
 // ─── 2. Foto ──────────────────────────────────────────────────────────────────
 
+/** Ricerca manuale: Google Immagini con marca e descrizione (l'EAN da solo spesso non trova immagini). */
+function urlGoogleImmagini(p: ProdottoNL) {
+  const q = [p.marca, p.descrizione].filter(Boolean).join(" ").trim() || p.ean;
+  return `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`;
+}
+
 function PassoFoto({
   lavoro,
   lavoroRef,
@@ -595,7 +601,7 @@ function PassoFoto({
         setFoto(p.ean, { stato: "manca", partenza: await comprimi(d.immagine), fontePartenza: d.fonte });
         return true;
       }
-      setFoto(p.ean, { stato: "errore", messaggio: `${d.message || "Foto di partenza non trovata"}: incollala (Ctrl+V sulla riga) o caricala.` });
+      setFoto(p.ean, { stato: "errore", messaggio: `${d.message || "Foto di partenza non trovata"}: cercala con Google e incollala (Ctrl+V sulla riga), oppure caricala.` });
     } catch (e) {
       setFoto(p.ean, { stato: "errore", messaggio: (e as Error).message });
     }
@@ -606,7 +612,7 @@ function PassoFoto({
     let f = lavoroRef.current.foto[p.ean];
     if (!f?.partenza) {
       if (!stato?.ricerca) {
-        setFoto(p.ean, { stato: "errore", messaggio: "Manca la foto di partenza: incollala (Ctrl+V sulla riga) o caricala." });
+        setFoto(p.ean, { stato: "errore", messaggio: "Manca la foto di partenza: cercala con Google e incollala (Ctrl+V sulla riga), oppure caricala." });
         return;
       }
       if (!(await cercaPartenza(p))) return;
@@ -831,6 +837,17 @@ function PassoFoto({
                 )}
                 {!sulSito && stato?.ricerca && (
                   <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" disabled={occupata} onClick={() => cercaPartenza(p)}>Cerca foto di partenza</button>
+                )}
+                {!sulSito && (
+                  <a
+                    className="psc-btn psc-btn--ghost admin-btn--small"
+                    href={urlGoogleImmagini(p)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Apre Google Immagini in una nuova scheda: copia la foto giusta e incollala sulla riga (Ctrl+V)"
+                  >
+                    Cerca con Google ↗
+                  </a>
                 )}
                 {!sulSito && (
                   <label className="psc-btn psc-btn--ghost admin-btn--small">
