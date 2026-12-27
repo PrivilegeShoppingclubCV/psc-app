@@ -8,6 +8,7 @@ import { dataBreve, dataOra, urlBucket } from "@/lib/admin/form";
 import { richiediAdmin } from "@/lib/admin/sessione";
 import { formatEuro } from "@/lib/format";
 import { salvaProdotto } from "../azioni";
+import { FotoProdotto } from "./FotoProdotto";
 
 export const metadata: Metadata = { title: "Prodotto" };
 
@@ -77,11 +78,17 @@ export default async function SchedaProdotto({ params, searchParams }: {
         </section>
       </div>
 
+      <FotoProdotto
+        id={p.id}
+        prodotto={{ ean: p.ean, marca: p.marca, descrizione: p.descrizione, colore: p.colore, taglia: p.taglia, categoria: p.categoria }}
+        immagineAttuale={p.immagine_path}
+      />
+
       <form action={salvaProdotto} className="admin-form">
         <input type="hidden" name="id" value={p.id} />
         <section className="admin-card">
           <h2 className="t-title">Foto, visibilità ed extra</h2>
-          <ImmagineInput bucket="prodotti" valore={p.immagine_path} urlBase={urlBucket("prodotti")} cartella={p.ean} />
+          <ImmagineInput key={p.immagine_path ?? ""} bucket="prodotti" valore={p.immagine_path} urlBase={urlBucket("prodotti")} cartella={p.ean} />
           <Interruttore id="nascosto" label="Non mostrarlo nelle offerte" help="Resta nel catalogo e la foto si conserva." defaultChecked={p.nascosto} />
           <h3 className="t-title">Extra nella scheda</h3>
           <p className="t-caption">Facoltativi. Il socio li vede quando tocca il prodotto nell&apos;app. L&apos;import dal gestionale non li cambia.</p>
