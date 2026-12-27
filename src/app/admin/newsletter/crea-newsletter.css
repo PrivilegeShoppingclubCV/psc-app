@@ -87,3 +87,10 @@
 .nl-lista__avanz { display: flex; flex-direction: column; gap: 4px; }
 .nl-lista__azioni { display: flex; gap: var(--space-2); }
 @media (max-width: 800px) { .nl-lista li { grid-template-columns: 1fr; } }
+
+/* Scheda prodotto → Foto del prodotto (stessi pezzi del passo Foto). */
+.fp { outline: none; }
+.fp:focus-within, .fp:focus { border-color: var(--verde-700); }
+.fp-riga { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.fp-azioni { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fp-azioni > input { flex: 1 1 100%; }

@@ -16,7 +16,19 @@ import { leggi, salva } from "@/lib/newsletter/archivio";
 import { slugBrand, trovaLogo, urlLogo, type LogoBrand } from "@/lib/newsletter/brand";
 import { euro, prezziSlide } from "@/lib/newsletter/prezzi";
 import { completamento, type FotoLavoro, type Lavoro, type ProdottoNL } from "@/lib/newsletter/tipi";
-import { TAGLIO_BASE, ZOOM_MAX, eTaglioBase, rettangoloTaglio, taglioValido, type Taglio } from "@/lib/newsletter/taglio";
+import { TAGLIO_BASE } from "@/lib/newsletter/taglio";
+import {
+  ETICHETTE_IMMAGINE,
+  TaglioVerticale,
+  comprimi,
+  esisteSulSito,
+  fileComeDataUrl,
+  immagineDaAppunti,
+  json,
+  testoProdotto,
+  urlGoogleImmagini,
+  type Stato,
+} from "@/components/admin/newsletter/strumenti-foto";
 import { cercaProdottiNewsletter, prodottiPerEan, riempiProdotti, salvaBozza, salvaTettoFoto, type Filtri } from "./azioni";
 import type { SlideIniziale } from "@/components/admin/newsletter/EditorSlide";
 import "./crea-newsletter.css";
@@ -27,27 +39,6 @@ const EditorSlide = dynamic(() => import("@/components/admin/newsletter/EditorSl
 });
 
 const PASSI = ["Prodotti", "Foto", "Loghi", "Controllo", "Slide"] as const;
-
-type Stato = {
-  fal: boolean;
-  ftpMancanti: string[];
-  ricerca: string | null;
-  fotoBase: string;
-  spesa: { spesa: number; foto: number; tetto: number; costo: number } | null;
-  modelliArtDirector: { id: string; label: string }[];
-  defaultArtDirector: string;
-  modelliImmagine: string[];
-  defaultImmagine: string;
-};
-
-const ETICHETTE_IMMAGINE: Record<string, string> = {
-  "fal-ai/nano-banana-2/edit": "Nano Banana 2 · 2K",
-  "google/nano-banana-3/edit": "Nano Banana 3 · 2K",
-  "fal-ai/nano-banana-pro/edit": "Nano Banana Pro · 2K",
-  "fal-ai/nano-banana/edit": "Nano Banana (prima versione)",
-  "bytedance/seedream/v5/pro/edit": "Seedream 5.0 Pro · 2K",
-  "fal-ai/flux-2-pro/edit": "FLUX.2 Pro · 2K",
-};
 
 function lavoroNuovo(): Lavoro {
   const ora = new Date().toISOString();
@@ -65,68 +56,6 @@ function ripulisci(l: Lavoro): Lavoro {
     foto[ean] = { ...f, stato };
   }
   return { ...lavoroNuovo(), ...l, foto, passo: Math.min(l.passo ?? 0, 3) };
-}
-
-async function json<T>(r: Response): Promise<T> {
-  const d = (await r.json().catch(() => ({}))) as T & { message?: string };
-  if (!r.ok) throw Object.assign(new Error(d.message || `Errore ${r.status}`), { status: r.status });
-  return d;
-}
-
-/** Foto di partenza rimpicciolita (max 1600 px, JPEG) per stare sotto il limite di 4,5 MB. */
-async function comprimi(src: string, lato = 1600): Promise<string> {
-  const img = await new Promise<HTMLImageElement>((res, rej) => {
-    const i = new Image();
-    i.onload = () => res(i);
-    i.onerror = () => rej(new Error("Non riesco a leggere la foto di partenza"));
-    i.src = src;
-  });
-  const k = Math.min(1, lato / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(img.naturalWidth * k));
-  c.height = Math.max(1, Math.round(img.naturalHeight * k));
-  const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.88);
-}
-
-function fileComeDataUrl(f: Blob): Promise<string> {
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(String(r.result));
-    r.onerror = () => rej(new Error("Lettura del file non riuscita"));
-    r.readAsDataURL(f);
-  });
-}
-
-function immagineDaAppunti(e: React.ClipboardEvent): File | null {
-  for (const item of Array.from(e.clipboardData?.items ?? [])) {
-    if (item.type.startsWith("image/")) return item.getAsFile();
-  }
-  return null;
-}
-
-/** C'è la foto sul sito? Con un <img>: niente CORS. */
-function esisteSulSito(url: string) {
-  return new Promise<boolean>((res) => {
-    const i = new Image();
-    i.onload = () => res(true);
-    i.onerror = () => res(false);
-    i.src = `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`;
-  });
-}
-
-function testoProdotto(p: ProdottoNL) {
-  return [
-    `${[p.marca, p.descrizione].filter(Boolean).join(" ")}.`,
-    p.colore ? `Colore: ${p.colore}.` : "",
-    p.taglia ? `Misura: ${p.taglia}.` : "",
-    p.categoria ? `Categoria: ${p.categoria}.` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
 }
 
 const STATI: Record<FotoLavoro["stato"], string> = {
@@ -524,82 +453,6 @@ function PassoProdotti({
 }
 
 // ─── 2. Foto ──────────────────────────────────────────────────────────────────
-
-/**
- * Anteprima del taglio verticale 4:5 per l'app, con zoom e spostamento (anche trascinando).
- * La foto 2K resta intera: il taglio lo fa il server al caricamento, con lo stesso calcolo.
- */
-function TaglioVerticale({ src, taglio, disabilitato, onCambia }: { src: string; taglio: Taglio; disabilitato: boolean; onCambia: (t: Taglio) => void }) {
-  const [dim, setDim] = useState<{ w: number; h: number } | null>(null);
-  const trascina = useRef<{ px: number; py: number; t: Taglio } | null>(null);
-  const L = 140;
-  const A = 175;
-  const r = dim ? rettangoloTaglio(dim.w, dim.h, taglio) : null;
-  const scala = r ? L / r.width : 1;
-  const cambia = (parz: Partial<Taglio>) => onCambia(taglioValido({ ...taglio, ...parz }));
-  return (
-    <div className="cn-taglio">
-      <div
-        className="cn-taglio__box"
-        style={{ width: L, height: A, cursor: disabilitato ? "default" : "grab" }}
-        onPointerDown={(e) => {
-          if (disabilitato || !dim) return;
-          (e.target as Element).setPointerCapture?.(e.pointerId);
-          trascina.current = { px: e.clientX, py: e.clientY, t: taglio };
-        }}
-        onPointerMove={(e) => {
-          const d = trascina.current;
-          if (!d || !dim) return;
-          const base = rettangoloTaglio(dim.w, dim.h, d.t);
-          const liberoX = (dim.w - base.width) / 2;
-          const liberoY = (dim.h - base.height) / 2;
-          const s = L / base.width;
-          // Trascino la foto: verso destra = taglio verso sinistra.
-          onCambia(taglioValido({
-            ...d.t,
-            x: liberoX > 0 ? d.t.x - (e.clientX - d.px) / s / liberoX : 0,
-            y: liberoY > 0 ? d.t.y - (e.clientY - d.py) / s / liberoY : 0,
-          }));
-        }}
-        onPointerUp={() => (trascina.current = null)}
-        onPointerCancel={() => (trascina.current = null)}
-      >
-        <img
-          src={src}
-          alt="Taglio verticale"
-          draggable={false}
-          onLoad={(e) => setDim({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-          style={r && dim ? { width: dim.w * scala, height: dim.h * scala, left: -r.left * scala, top: -r.top * scala } : { width: "100%", height: "100%", objectFit: "cover" }}
-        />
-      </div>
-      {!disabilitato && (
-        <div className="cn-taglio__comandi">
-          <label>
-            Zoom {taglio.zoom.toFixed(1)}×
-            <input type="range" min={1} max={ZOOM_MAX} step={0.05} value={taglio.zoom} onChange={(e) => cambia({ zoom: Number(e.target.value) })} />
-          </label>
-          <label>
-            ↔
-            <input type="range" min={-1} max={1} step={0.01} value={taglio.x} onChange={(e) => cambia({ x: Number(e.target.value) })} />
-          </label>
-          <label>
-            ↕
-            <input type="range" min={-1} max={1} step={0.01} value={taglio.y} onChange={(e) => cambia({ y: Number(e.target.value) })} />
-          </label>
-          {!eTaglioBase(taglio) && (
-            <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" onClick={() => onCambia(TAGLIO_BASE)}>Rimetti al centro</button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Ricerca manuale: Google Immagini con marca e descrizione (l'EAN da solo spesso non trova immagini). */
-function urlGoogleImmagini(p: ProdottoNL) {
-  const q = [p.marca, p.descrizione].filter(Boolean).join(" ").trim() || p.ean;
-  return `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`;
-}
 
 function PassoFoto({
   lavoro,
