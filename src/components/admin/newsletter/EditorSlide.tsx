@@ -217,6 +217,31 @@ function lineWidth(ctx: CanvasRenderingContext2D, line: string, letterSpacing: n
   return ctx.measureText(line).width + letterSpacing * [...line].length;
 }
 
+/** Il prezzo di listino occupa al massimo lo spazio di «99,99€»: con più cifre il testo rimpicciolisce. */
+const LISTINO_RIFERIMENTO = "99,99€";
+
+/**
+ * Dimensione del testo che fa stare `text` nella larghezza di `riferimento` scritto a `size`.
+ * Se ci sta già, resta `size`. Stesso calcolo per anteprima ed export.
+ */
+function sizeToFit(
+  text: string, riferimento: string, size: number, weight: number, fontFam: string, letterSpacing = 0,
+  ctxIn?: CanvasRenderingContext2D,
+): number {
+  const ctx = ctxIn ?? getMeasureCtx();
+  if (!ctx || !text) return size;
+  const prevFont = ctx.font;
+  const prevLs = (ctx as any).letterSpacing;
+  ctx.font = textFont(weight, size, fontFam);
+  (ctx as any).letterSpacing = "0px";
+  const ref = lineWidth(ctx, riferimento, letterSpacing);
+  const w = lineWidth(ctx, text, letterSpacing);
+  ctx.font = prevFont;
+  if (prevLs !== undefined) (ctx as any).letterSpacing = prevLs;
+  if (!(w > ref) || ref <= 0) return size;
+  return Math.max(8, Math.floor(size * (ref / w) * 2) / 2);
+}
+
 /**
  * Spezza il testo in righe che stanno in maxWidth: rispetta gli a capo scritti a mano
  * e va a capo tra le parole. Una parola più lunga della riga resta intera.
@@ -1000,7 +1025,11 @@ async function renderSlideBlob(slide: Slide, H: number, fontFam: string, cardSha
     });
   }
   if (vis.prezzoListino && slide.prezzoListino) {
-    drawLayoutText(ctx, textLayout.prezzoListino, `${slide.prezzoListino}€`, {
+    const testoListino = `${slide.prezzoListino}€`;
+    const sizeListino = sizeToFit(testoListino, LISTINO_RIFERIMENTO, textLayout.prezzoListino.size, 400, fontFam, 0, ctx);
+    // più piccolo ma centrato sulla stessa riga dell'anteprima
+    const yListino = textLayout.prezzoListino.y + ((textLayout.prezzoListino.size - sizeListino) * TEXT_LINE_HEIGHT) / 2;
+    drawLayoutText(ctx, { ...textLayout.prezzoListino, size: sizeListino, y: yListino }, testoListino, {
       color: "#b7b7b7", weight: 400, fontFam,
     });
   }
@@ -1456,13 +1485,15 @@ interface EditableTextProps {
   zIndex?: number;
   /** Se presente, il testo va a capo da solo come nell'immagine scaricata. */
   fontFam?: string;
+  /** Se presente, il testo rimpicciolisce per non superare la larghezza di questo campione. */
+  fitTo?: string;
 }
 
 function EditableText({
   textKey, style, active, onSelect, onChange, previewScale,
   color, fontWeight = 400, letterSpacing,
   value, onValueChange, displayValue, placeholder = "",
-  multiline = false, zIndex = 7, fontFam,
+  multiline = false, zIndex = 7, fontFam, fitTo,
 }: EditableTextProps) {
   useFontsVersion();
   const dragging = useRef(false);
@@ -1515,8 +1546,11 @@ function EditableText({
   const shown = displayValue ?? (value || placeholder);
   const wrapW = fontFam ? textMaxWidth(style) : undefined;
   const lsNum = letterSpacing ? parseFloat(letterSpacing) || 0 : 0;
+  const shownSize = fitTo && fontFam && !editing
+    ? sizeToFit(shown, fitTo, style.size, fontWeight, fontFam, lsNum)
+    : style.size;
   const shownLines = fontFam && wrapW
-    ? wrapTextLines(shown, fontWeight, style.size, fontFam, wrapW, lsNum).join("\n")
+    ? wrapTextLines(shown, fontWeight, shownSize, fontFam, wrapW, lsNum).join("\n")
     : shown;
 
   return (
@@ -1525,9 +1559,9 @@ function EditableText({
       style={{
         position: "absolute",
         left: style.x,
-        top: style.y,
+        top: style.y + ((style.size - shownSize) * TEXT_LINE_HEIGHT) / 2,
         transform: textAlignTransform(style.align),
-        fontSize: style.size,
+        fontSize: shownSize,
         fontWeight,
         color,
         lineHeight: TEXT_LINE_HEIGHT,
@@ -2083,6 +2117,7 @@ function SlideCard({
           onValueChange={(v) => onUpdateSlide({ prezzoListino: cleanPrice(v) })}
           displayValue={slide.prezzoListino ? `${slide.prezzoListino}€` : "0,00€"}
           placeholder="0,00"
+          fontFam={fontFam} fitTo={LISTINO_RIFERIMENTO}
         />
       )}
 
