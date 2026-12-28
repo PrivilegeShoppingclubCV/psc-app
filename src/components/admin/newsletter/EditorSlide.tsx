@@ -100,6 +100,8 @@ interface Slide {
   logo: ImgTransform | null;
   textLayout: TextLayout;
   logoBox: LayoutBox;
+  /** true = box del logo spostabile/ridimensionabile in questa slide; altrimenti è quello standard */
+  logoBoxSbloccato?: boolean;
   tesseratiBox: LayoutBox;
   listinoBox: LayoutBox;
   visibility: SlideVisibility;
@@ -110,7 +112,7 @@ interface Slide {
   boxPadding: number;
 }
 
-type ActiveEdit = "bg" | "logo" | "tesseratiBox" | "listinoBox" | TextKey | null;
+type ActiveEdit = "bg" | "logo" | "logoBox" | "tesseratiBox" | "listinoBox" | TextKey | null;
 
 const TEXT_KEYS: TextKey[] = [
   "descrizione",
@@ -292,14 +294,19 @@ function useFontsVersion(): number {
 }
 
 /**
- * Box del logo: sempre questo, in ogni slide (anteprima ed export). Non si sposta e
- * non si ridimensiona più, perché uno scroll col box selezionato lo rimpiccioliva senza
- * accorgersene. Il logo dentro si può ancora spostare e ingrandire.
+ * Box del logo standard. Di solito è bloccato qui in ogni slide (anteprima ed export):
+ * uno scroll col box selezionato lo rimpiccioliva senza accorgersene. Se serve, si
+ * sblocca per la singola slide (Slide.logoBoxSbloccato) e allora vale slide.logoBox.
  */
 const LOGO_BOX: LayoutBox = { x: 500, y: 18, w: 284, h: 165 };
 
 function defaultLogoBox(): LayoutBox {
   return { ...LOGO_BOX };
+}
+
+/** Il box del logo da usare per questa slide: quello standard, se non è stato sbloccato. */
+function boxLogo(slide: Slide): LayoutBox {
+  return slide.logoBoxSbloccato ? slide.logoBox : LOGO_BOX;
 }
 
 function defaultTesseratiBox(): LayoutBox {
@@ -627,7 +634,8 @@ function mkSlide(d?: Partial<Omit<Slide, "id">>): Slide {
     bg: d?.bg ?? null,
     logo: d?.logo ?? null,
     textLayout: mergeTextLayout(d?.textLayout),
-    logoBox: layout.logoBox,
+    logoBox: { ...layout.logoBox, ...d?.logoBox },
+    logoBoxSbloccato: d?.logoBoxSbloccato === true,
     tesseratiBox: { ...layout.tesseratiBox, ...d?.tesseratiBox },
     listinoBox: { ...layout.listinoBox, ...d?.listinoBox },
     visibility: { ...layout.visibility, ...d?.visibility },
@@ -653,6 +661,7 @@ function normalizeSlide(
     logo: raw?.logo ?? null,
     textLayout: raw?.textLayout ?? fallback?.textLayout,
     logoBox: raw?.logoBox ?? fallback?.logoBox,
+    logoBoxSbloccato: raw?.logoBoxSbloccato === true,
     tesseratiBox: raw?.tesseratiBox ?? fallback?.tesseratiBox,
     listinoBox: raw?.listinoBox ?? fallback?.listinoBox,
     visibility: raw?.visibility ?? fallback?.visibility,
@@ -938,7 +947,7 @@ async function renderSlideBlob(slide: Slide, H: number, fontFam: string, cardSha
   const ctx = canvas.getContext("2d")!;
   const ph = photoRect(H);
   const { textLayout, listinoBox, visibility: vis } = slide;
-  const logoBox = LOGO_BOX;
+  const logoBox = boxLogo(slide);
   const tesseratiBox = slide.useBoxLines
     ? fitTesseratiBoxToLines(slide.tesseratiBox, slide.boxLines, slide.boxPadding ?? 36, fontFam)
     : slide.tesseratiBox;
@@ -1888,6 +1897,7 @@ interface SlideCardProps {
   onUpdateBg: (t: ImgTransform) => void;
   onUpdateLogo: (t: ImgTransform) => void;
   onUpdateText: (key: TextKey, patch: Partial<TextStyle>) => void;
+  onUpdateLogoBox: (patch: Partial<LayoutBox>) => void;
   onUpdateTesseratiBox: (patch: Partial<LayoutBox>) => void;
   onUpdateListinoBox: (patch: Partial<LayoutBox>) => void;
   onUpdateBoxLine: (id: string, patch: Partial<BoxLine>) => void;
@@ -1901,13 +1911,14 @@ interface SlideCardProps {
 function SlideCard({
   slide, slideH, fontFam, activeEdit, onSetEdit,
   selectedBoxLineId, onSelectBoxLine, onUpdateSlide,
-  onUpdateBg, onUpdateLogo, onUpdateText, onUpdateTesseratiBox, onUpdateListinoBox,
+  onUpdateBg, onUpdateLogo, onUpdateText, onUpdateLogoBox, onUpdateTesseratiBox, onUpdateListinoBox,
   onUpdateBoxLine,
   onUploadBg, onUploadLogo, onBgGestureStart, onLogoGestureStart, scale,
 }: SlideCardProps) {
   const ph  = photoRect(slideH);
   const { textLayout, listinoBox, visibility: vis } = slide;
-  const logoBox = LOGO_BOX;
+  const logoBox = boxLogo(slide);
+  const sbloccato = !!slide.logoBoxSbloccato;
   const boxPadding = slide.boxPadding ?? 36;
   const tesseratiBox = slide.useBoxLines
     ? fitTesseratiBoxToLines(slide.tesseratiBox, slide.boxLines, boxPadding, fontFam)
@@ -1917,9 +1928,43 @@ function SlideCard({
     isTextKey(activeEdit) ||
     activeEdit === "tesseratiBox" ||
     activeEdit === "listinoBox" ||
+    activeEdit === "logoBox" ||
     activeEdit === "logo" ||
     !!selectedBoxLineId;
   const photoInteractive = !!slide.bg && !layoutItemSelected;
+  const logoMode = useRef<"move" | "resize" | null>(null);
+  const logoLast = useRef({ x: 0, y: 0 });
+  const logoLatest = useRef(logoBox);
+  logoLatest.current = logoBox;
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!logoMode.current) return;
+      const dx = (e.clientX - logoLast.current.x) / scale;
+      const dy = (e.clientY - logoLast.current.y) / scale;
+      logoLast.current = { x: e.clientX, y: e.clientY };
+      if (logoMode.current === "move") {
+        onUpdateLogoBox({
+          x: Math.round(logoLatest.current.x + dx),
+          y: Math.round(logoLatest.current.y + dy),
+        });
+      } else {
+        onUpdateLogoBox({
+          w: Math.max(40, Math.round(logoLatest.current.w + dx)),
+          h: Math.max(40, Math.round(logoLatest.current.h + dy)),
+        });
+      }
+    };
+    const onUp = () => { logoMode.current = null; };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [onUpdateLogoBox, scale]);
 
   return (
     <div
@@ -2116,17 +2161,52 @@ function SlideCard({
           borderRadius: LOGO_RADIUS,
           boxShadow: vis.logoBoxBg ? "0 6px 20px rgba(0,0,0,0.18)" : undefined,
           overflow: "hidden", zIndex: 10,
-          cursor: slide.logo ? "grab" : "pointer",
+          cursor: activeEdit === "logoBox" ? "grab" : activeEdit === "logo" || slide.logo ? "grab" : "pointer",
+          outline: activeEdit === "logoBox" ? "2px dashed rgba(79,141,83,0.95)" : undefined,
+          outlineOffset: 3,
           touchAction: slide.logo ? "none" : "auto",
         }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (activeEdit === "logo") return;
+          // Touch: keep pan/pinch on the logo image. Box move stays in the editor.
+          if (window.matchMedia("(pointer: coarse)").matches) return;
+          if (!sbloccato) return;
+          onSetEdit(activeEdit === "logoBox" ? null : "logoBox");
+        }}
+        onPointerDown={(e) => {
+          if (activeEdit !== "logoBox") return;
+          logoMode.current = "move";
+          logoLast.current = { x: e.clientX, y: e.clientY };
+          e.preventDefault();
+          e.stopPropagation();
+        }}
       >
         <DraggableImage
           transform={slide.logo} onUpdate={onUpdateLogo} onUpload={onUploadLogo}
-          isEditing={!!slide.logo} label="Carica logo"
+          isEditing={!!slide.logo && activeEdit !== "logoBox"} label="Carica logo"
           objectFit="contain" previewScale={scale}
           onGestureStart={onLogoGestureStart}
         />
+        {activeEdit === "logoBox" && (
+          <div
+            title="Ridimensiona"
+            style={{
+              position: "absolute", right: 2, bottom: 2,
+              width: 14, height: 14, borderRadius: 2,
+              background: GREEN, cursor: "nwse-resize",
+              boxShadow: "0 0 0 2px white",
+              zIndex: 2,
+              touchAction: "none",
+            }}
+            onPointerDown={(e) => {
+              logoMode.current = "resize";
+              logoLast.current = { x: e.clientX, y: e.clientY };
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -2416,6 +2496,10 @@ export default function EditorSlide({
     }));
   }, [current]);
 
+  const updateLogoBox = useCallback((patch: Partial<LayoutBox>) => {
+    setSlides((prev) => prev.map((s, i) => i === current ? { ...s, logoBox: { ...s.logoBox, ...patch } } : s));
+  }, [current]);
+
   const updateTesseratiBox = useCallback((patch: Partial<LayoutBox>) => {
     setSlides((prev) => prev.map((s, i) => i === current ? { ...s, tesseratiBox: { ...s.tesseratiBox, ...patch } } : s));
   }, [current]);
@@ -2426,6 +2510,19 @@ export default function EditorSlide({
 
   const updateVisibility = useCallback((patch: Partial<SlideVisibility>) => {
     setSlides((prev) => prev.map((s, i) => i === current ? { ...s, visibility: { ...s.visibility, ...patch } } : s));
+  }, [current]);
+
+  // Su una slide col box logo bloccato il box non si può selezionare.
+  const logoBloccato = !slides[current]?.logoBoxSbloccato;
+  useEffect(() => {
+    if (logoBloccato) setActiveEdit((a) => (a === "logoBox" ? null : a));
+  }, [logoBloccato, activeEdit]);
+
+  /** Sblocca il box logo partendo da quello standard; bloccandolo torna lo standard. */
+  const impostaSblocco = useCallback((sblocca: boolean) => {
+    setSlides((prev) => prev.map((s, i) =>
+      i === current ? { ...s, logoBoxSbloccato: sblocca, logoBox: defaultLogoBox() } : s));
+    setActiveEdit(sblocca ? "logoBox" : (a) => (a === "logoBox" ? null : a));
   }, [current]);
 
   const applyPreset = useCallback((preset: LayoutPreset) => {
@@ -2896,6 +2993,7 @@ export default function EditorSlide({
     !isTextKey(activeEdit) &&
     activeEdit !== "tesseratiBox" &&
     activeEdit !== "listinoBox" &&
+    activeEdit !== "logoBox" &&
     activeEdit !== "logo" &&
     !selectedBoxLineId;
 
@@ -3068,6 +3166,7 @@ export default function EditorSlide({
                   onUpdateBg={(t) => updateSlide({ bg: t })}
                   onUpdateLogo={(t) => updateSlide({ logo: t })}
                   onUpdateText={updateText}
+                  onUpdateLogoBox={updateLogoBox}
                   onUpdateTesseratiBox={updateTesseratiBox}
                   onUpdateListinoBox={updateListinoBox}
                   onUpdateBoxLine={updateBoxLine}
@@ -3094,7 +3193,9 @@ export default function EditorSlide({
             <Move size={12} /> Click = seleziona · Doppio click = modifica testo
             {isTextKey(activeEdit) || selectedBoxLineId
               ? <>&nbsp;·&nbsp; <ZoomIn size={12} /> Scroll = size · Trascina = sposta</>
-              : activeEdit === "tesseratiBox" || activeEdit === "listinoBox"
+              : activeEdit === "logoBox"
+                ? <>&nbsp;·&nbsp; angolo = resize · trascina = sposta</>
+                : activeEdit === "tesseratiBox" || activeEdit === "listinoBox"
                 ? <>&nbsp;·&nbsp; angolo = resize · scroll = scale</>
                 : photoMode ? <>&nbsp;·&nbsp; <ZoomIn size={12} /> Scroll = zoom · Ctrl/⌘Z = undo</> : null}
             {!photoMode && activeEdit && slide.bg && <>&nbsp;·&nbsp; Click foto per tornare al pan</>}
@@ -3404,6 +3505,18 @@ export default function EditorSlide({
                 />
               </label>
             ))}
+            <label className="flex items-center justify-between gap-2 text-xs" style={{ color: "#555" }}>
+              <span>Sblocca box logo</span>
+              <input
+                type="checkbox"
+                checked={!!slide.logoBoxSbloccato}
+                onChange={(e) => impostaSblocco(e.target.checked)}
+                style={{ accentColor: GREEN }}
+              />
+            </label>
+            <p style={{ fontSize: 10, color: "#ccc", lineHeight: 1.4, margin: 0 }}>
+              Solo per questa slide. Togliendo la spunta il box torna alla misura standard.
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-1">
@@ -3422,6 +3535,18 @@ export default function EditorSlide({
                 {TEXT_LABELS[key]}
               </button>
             ))}
+            {slide.logoBoxSbloccato && <button
+              type="button"
+              className="px-2 py-1 rounded text-[10px] border transition-colors"
+              style={
+                activeEdit === "logoBox"
+                  ? { background: "#edf7ee", borderColor: GREEN, color: GREEN }
+                  : { borderColor: "#e4e4e8", color: "#666" }
+              }
+              onClick={() => setActiveEdit(activeEdit === "logoBox" ? null : "logoBox")}
+            >
+              Box logo
+            </button>}
             <button
               type="button"
               className="px-2 py-1 rounded text-[10px] border transition-colors"
@@ -3583,7 +3708,7 @@ export default function EditorSlide({
               )}
             </div>
           )}
-          {(activeEdit === "tesseratiBox" || activeEdit === "listinoBox") && (
+          {(activeEdit === "logoBox" || activeEdit === "tesseratiBox" || activeEdit === "listinoBox") && (
             <div className="grid grid-cols-2 gap-2">
               {(["x", "y", "w", "h"] as const).map((field) => (
                 <label key={field} className="flex flex-col gap-0.5">
@@ -3593,13 +3718,16 @@ export default function EditorSlide({
                     className="w-full px-2 py-1 text-xs border rounded font-mono outline-none"
                     style={{ borderColor: "#e4e4e8" }}
                     value={
-                      activeEdit === "listinoBox"
+                      activeEdit === "logoBox"
+                        ? slide.logoBox[field]
+                        : activeEdit === "listinoBox"
                           ? slide.listinoBox[field]
                           : slide.tesseratiBox[field]
                     }
                     onChange={(e) => {
                       const v = Number(e.target.value);
-                      if (activeEdit === "listinoBox") updateListinoBox({ [field]: v });
+                      if (activeEdit === "logoBox") updateLogoBox({ [field]: v });
+                      else if (activeEdit === "listinoBox") updateListinoBox({ [field]: v });
                       else updateTesseratiBox({ [field]: v });
                     }}
                   />
