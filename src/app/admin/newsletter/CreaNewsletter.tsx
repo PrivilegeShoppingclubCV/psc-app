@@ -90,7 +90,7 @@ function perDatabase(l: Lavoro): Lavoro {
   return { ...l, foto };
 }
 
-export function CreaNewsletter({ bozza, date }: { bozza: BozzaNL; date: { data: string; prodotti: number }[] }) {
+export function CreaNewsletter({ bozza }: { bozza: BozzaNL; date?: { data: string; prodotti: number }[] }) {
   const [lavoro, setLavoro] = useState<Lavoro>(() =>
     ripulisci({ ...lavoroNuovo(), ...(bozza.lavoro ?? {}), dataNewsletter: bozza.data_uscita } as Lavoro),
   );
@@ -190,7 +190,7 @@ export function CreaNewsletter({ bozza, date }: { bozza: BozzaNL; date: { data: 
 
       <Configurazione stato={stato} errore={erroreStato} />
 
-      {lavoro.passo === 0 && <PassoProdotti lavoro={lavoro} aggiorna={aggiorna} date={date} avanti={() => vaiA(1)} />}
+      {lavoro.passo === 0 && <PassoProdotti lavoro={lavoro} aggiorna={aggiorna} avanti={() => vaiA(1)} />}
       {lavoro.passo === 1 && (
         <PassoFoto lavoro={lavoro} lavoroRef={lavoroRef} setFoto={setFoto} stato={stato} setStato={setStato} avanti={() => vaiA(2)} />
       )}
@@ -260,12 +260,10 @@ const ORDINI = [
 function PassoProdotti({
   lavoro,
   aggiorna,
-  date,
   avanti,
 }: {
   lavoro: Lavoro;
   aggiorna: (fn: (l: Lavoro) => Lavoro) => void;
-  date: { data: string; prodotti: number }[];
   avanti: () => void;
 }) {
   const [filtri, setFiltri] = useState<Filtri>({ cerca: "", filtro: "disponibili", newsletter: "", ordine: "valore", limite: 50 });
@@ -354,13 +352,6 @@ function PassoProdotti({
             <label className="psc-field__label" htmlFor="cn-filtro">Quali</label>
             <select id="cn-filtro" className="psc-field__input" value={filtri.filtro} onChange={(e) => setFiltri({ ...filtri, filtro: e.target.value })}>
               {FILTRI_PRODOTTI.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-            </select>
-          </div>
-          <div className="psc-field">
-            <label className="psc-field__label" htmlFor="cn-nl">Newsletter del file</label>
-            <select id="cn-nl" className="psc-field__input" value={filtri.newsletter} onChange={(e) => setFiltri({ ...filtri, newsletter: e.target.value })}>
-              <option value="">Tutte</option>
-              {date.map((d) => <option key={d.data} value={d.data}>{d.data.split("-").reverse().join("/")} ({d.prodotti})</option>)}
             </select>
           </div>
           <div className="psc-field">
