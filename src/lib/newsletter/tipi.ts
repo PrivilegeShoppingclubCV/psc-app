@@ -49,6 +49,11 @@ export type FotoLavoro = {
   taglio?: import("./taglio").Taglio;
   /** Rifare anche se è già sul sito. */
   rifai?: boolean;
+  /**
+   * Quando è stata caricata sul sito (ms). Il file ha sempre lo stesso nome (<EAN>.png):
+   * serve come ?v= perché il browser non mostri la foto vecchia dalla cache.
+   */
+  caricataIl?: number;
 };
 
 export type Lavoro = {

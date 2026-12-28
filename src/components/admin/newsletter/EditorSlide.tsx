@@ -2178,7 +2178,27 @@ export type SlideIniziale = {
   sconto: string;
   /** Logo del brand già scelto (URL del sito con ?v=), null = nessuno */
   logoUrl: string | null;
+  /** Quando la foto è stata (ri)caricata sul sito dal passo Foto (ms), se lo è stata. */
+  fotoCaricataIl?: number;
 };
+
+/**
+ * Le slide salvate tengono l'indirizzo della foto con il ?v= di quando sono state fatte.
+ * Se nel frattempo la foto è stata rifatta (stesso nome <EAN>.png), il browser mostrerebbe
+ * quella vecchia dalla cache: si aggiorna il ?v= tenendo zoom e posizione.
+ */
+function aggiornaFotoRifatte(slides: Slide[], iniziali: SlideIniziale[]): Slide[] {
+  const quando = new Map(iniziali.filter((p) => p.fotoCaricataIl).map((p) => [p.ean, p.fotoCaricataIl!]));
+  if (!quando.size) return slides;
+  return slides.map((s) => {
+    const v = s.ean ? quando.get(s.ean) : undefined;
+    if (!v || !s.bg) return s;
+    const base = fotoSitoUrl(s.ean);
+    if (!s.bg.src.startsWith(`${base}?`) && s.bg.src !== base) return s;
+    const vecchia = Number(new URL(s.bg.src).searchParams.get("v")) || 0;
+    return vecchia >= v ? s : { ...s, bg: { ...s.bg, src: `${base}?v=${v}` } };
+  });
+}
 
 type SalvataggioEditor = {
   firma: string;
@@ -2752,7 +2772,7 @@ export default function EditorSlide({
       // Vince il salvataggio più recente tra questo browser e il database.
       const s = locale && remoto ? ((locale.quando ?? 0) >= (remoto.quando ?? 0) ? locale : remoto) : locale ?? remoto;
       if (s && s.firma === firma && Array.isArray(s.slides) && s.slides.length) {
-        setSlides(s.slides);
+        setSlides(aggiornaFotoRifatte(s.slides, iniziali));
         setCurrent(Math.min(Math.max(0, s.current || 0), s.slides.length - 1));
         if (s.slideH) setSlideH(s.slideH);
         if (s.cardShadow) setCardShadow(s.cardShadow);
