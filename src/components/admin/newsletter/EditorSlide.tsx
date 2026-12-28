@@ -110,7 +110,7 @@ interface Slide {
   boxPadding: number;
 }
 
-type ActiveEdit = "bg" | "logo" | "logoBox" | "tesseratiBox" | "listinoBox" | TextKey | null;
+type ActiveEdit = "bg" | "logo" | "tesseratiBox" | "listinoBox" | TextKey | null;
 
 const TEXT_KEYS: TextKey[] = [
   "descrizione",
@@ -291,8 +291,15 @@ function useFontsVersion(): number {
   return v;
 }
 
+/**
+ * Box del logo: sempre questo, in ogni slide (anteprima ed export). Non si sposta e
+ * non si ridimensiona più, perché uno scroll col box selezionato lo rimpiccioliva senza
+ * accorgersene. Il logo dentro si può ancora spostare e ingrandire.
+ */
+const LOGO_BOX: LayoutBox = { x: 500, y: 18, w: 284, h: 165 };
+
 function defaultLogoBox(): LayoutBox {
-  return { x: 500, y: 18, w: 284, h: 165 };
+  return { ...LOGO_BOX };
 }
 
 function defaultTesseratiBox(): LayoutBox {
@@ -620,7 +627,7 @@ function mkSlide(d?: Partial<Omit<Slide, "id">>): Slide {
     bg: d?.bg ?? null,
     logo: d?.logo ?? null,
     textLayout: mergeTextLayout(d?.textLayout),
-    logoBox: { ...layout.logoBox, ...d?.logoBox },
+    logoBox: layout.logoBox,
     tesseratiBox: { ...layout.tesseratiBox, ...d?.tesseratiBox },
     listinoBox: { ...layout.listinoBox, ...d?.listinoBox },
     visibility: { ...layout.visibility, ...d?.visibility },
@@ -930,7 +937,8 @@ async function renderSlideBlob(slide: Slide, H: number, fontFam: string, cardSha
   canvas.height = H + extraH;
   const ctx = canvas.getContext("2d")!;
   const ph = photoRect(H);
-  const { textLayout, logoBox, listinoBox, visibility: vis } = slide;
+  const { textLayout, listinoBox, visibility: vis } = slide;
+  const logoBox = LOGO_BOX;
   const tesseratiBox = slide.useBoxLines
     ? fitTesseratiBoxToLines(slide.tesseratiBox, slide.boxLines, slide.boxPadding ?? 36, fontFam)
     : slide.tesseratiBox;
@@ -1880,7 +1888,6 @@ interface SlideCardProps {
   onUpdateBg: (t: ImgTransform) => void;
   onUpdateLogo: (t: ImgTransform) => void;
   onUpdateText: (key: TextKey, patch: Partial<TextStyle>) => void;
-  onUpdateLogoBox: (patch: Partial<LayoutBox>) => void;
   onUpdateTesseratiBox: (patch: Partial<LayoutBox>) => void;
   onUpdateListinoBox: (patch: Partial<LayoutBox>) => void;
   onUpdateBoxLine: (id: string, patch: Partial<BoxLine>) => void;
@@ -1894,12 +1901,13 @@ interface SlideCardProps {
 function SlideCard({
   slide, slideH, fontFam, activeEdit, onSetEdit,
   selectedBoxLineId, onSelectBoxLine, onUpdateSlide,
-  onUpdateBg, onUpdateLogo, onUpdateText, onUpdateLogoBox, onUpdateTesseratiBox, onUpdateListinoBox,
+  onUpdateBg, onUpdateLogo, onUpdateText, onUpdateTesseratiBox, onUpdateListinoBox,
   onUpdateBoxLine,
   onUploadBg, onUploadLogo, onBgGestureStart, onLogoGestureStart, scale,
 }: SlideCardProps) {
   const ph  = photoRect(slideH);
-  const { textLayout, logoBox, listinoBox, visibility: vis } = slide;
+  const { textLayout, listinoBox, visibility: vis } = slide;
+  const logoBox = LOGO_BOX;
   const boxPadding = slide.boxPadding ?? 36;
   const tesseratiBox = slide.useBoxLines
     ? fitTesseratiBoxToLines(slide.tesseratiBox, slide.boxLines, boxPadding, fontFam)
@@ -1909,43 +1917,9 @@ function SlideCard({
     isTextKey(activeEdit) ||
     activeEdit === "tesseratiBox" ||
     activeEdit === "listinoBox" ||
-    activeEdit === "logoBox" ||
     activeEdit === "logo" ||
     !!selectedBoxLineId;
   const photoInteractive = !!slide.bg && !layoutItemSelected;
-  const logoMode = useRef<"move" | "resize" | null>(null);
-  const logoLast = useRef({ x: 0, y: 0 });
-  const logoLatest = useRef(logoBox);
-  logoLatest.current = logoBox;
-
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (!logoMode.current) return;
-      const dx = (e.clientX - logoLast.current.x) / scale;
-      const dy = (e.clientY - logoLast.current.y) / scale;
-      logoLast.current = { x: e.clientX, y: e.clientY };
-      if (logoMode.current === "move") {
-        onUpdateLogoBox({
-          x: Math.round(logoLatest.current.x + dx),
-          y: Math.round(logoLatest.current.y + dy),
-        });
-      } else {
-        onUpdateLogoBox({
-          w: Math.max(40, Math.round(logoLatest.current.w + dx)),
-          h: Math.max(40, Math.round(logoLatest.current.h + dy)),
-        });
-      }
-    };
-    const onUp = () => { logoMode.current = null; };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-    };
-  }, [onUpdateLogoBox, scale]);
 
   return (
     <div
@@ -2142,61 +2116,17 @@ function SlideCard({
           borderRadius: LOGO_RADIUS,
           boxShadow: vis.logoBoxBg ? "0 6px 20px rgba(0,0,0,0.18)" : undefined,
           overflow: "hidden", zIndex: 10,
-          cursor: activeEdit === "logoBox" ? "grab" : activeEdit === "logo" || slide.logo ? "grab" : "pointer",
-          outline: activeEdit === "logoBox" ? "2px dashed rgba(79,141,83,0.95)" : undefined,
-          outlineOffset: 3,
+          cursor: slide.logo ? "grab" : "pointer",
           touchAction: slide.logo ? "none" : "auto",
         }}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (activeEdit === "logo") return;
-          // Touch: keep pan/pinch on the logo image. Box move stays in the editor.
-          if (window.matchMedia("(pointer: coarse)").matches) return;
-          onSetEdit(activeEdit === "logoBox" ? null : "logoBox");
-        }}
-        onPointerDown={(e) => {
-          if (activeEdit !== "logoBox") return;
-          logoMode.current = "move";
-          logoLast.current = { x: e.clientX, y: e.clientY };
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-        onWheel={(e) => {
-          if (activeEdit !== "logoBox") return;
-          e.preventDefault();
-          e.stopPropagation();
-          const f = e.deltaY < 0 ? 1.04 : 1 / 1.04;
-          onUpdateLogoBox({
-            w: Math.max(40, Math.round(logoLatest.current.w * f)),
-            h: Math.max(40, Math.round(logoLatest.current.h * f)),
-          });
-        }}
+        onClick={(e) => e.stopPropagation()}
       >
         <DraggableImage
           transform={slide.logo} onUpdate={onUpdateLogo} onUpload={onUploadLogo}
-          isEditing={!!slide.logo && activeEdit !== "logoBox"} label="Carica logo"
+          isEditing={!!slide.logo} label="Carica logo"
           objectFit="contain" previewScale={scale}
           onGestureStart={onLogoGestureStart}
         />
-        {activeEdit === "logoBox" && (
-          <div
-            title="Ridimensiona"
-            style={{
-              position: "absolute", right: 2, bottom: 2,
-              width: 14, height: 14, borderRadius: 2,
-              background: GREEN, cursor: "nwse-resize",
-              boxShadow: "0 0 0 2px white",
-              zIndex: 2,
-              touchAction: "none",
-            }}
-            onPointerDown={(e) => {
-              logoMode.current = "resize";
-              logoLast.current = { x: e.clientX, y: e.clientY };
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-          />
-        )}
       </div>
     </div>
   );
@@ -2484,10 +2414,6 @@ export default function EditorSlide({
       if (i !== current) return s;
       return { ...s, textLayout: { ...s.textLayout, [key]: { ...s.textLayout[key], ...patch } } };
     }));
-  }, [current]);
-
-  const updateLogoBox = useCallback((patch: Partial<LayoutBox>) => {
-    setSlides((prev) => prev.map((s, i) => i === current ? { ...s, logoBox: { ...s.logoBox, ...patch } } : s));
   }, [current]);
 
   const updateTesseratiBox = useCallback((patch: Partial<LayoutBox>) => {
@@ -2970,7 +2896,6 @@ export default function EditorSlide({
     !isTextKey(activeEdit) &&
     activeEdit !== "tesseratiBox" &&
     activeEdit !== "listinoBox" &&
-    activeEdit !== "logoBox" &&
     activeEdit !== "logo" &&
     !selectedBoxLineId;
 
@@ -3143,7 +3068,6 @@ export default function EditorSlide({
                   onUpdateBg={(t) => updateSlide({ bg: t })}
                   onUpdateLogo={(t) => updateSlide({ logo: t })}
                   onUpdateText={updateText}
-                  onUpdateLogoBox={updateLogoBox}
                   onUpdateTesseratiBox={updateTesseratiBox}
                   onUpdateListinoBox={updateListinoBox}
                   onUpdateBoxLine={updateBoxLine}
@@ -3170,7 +3094,7 @@ export default function EditorSlide({
             <Move size={12} /> Click = seleziona · Doppio click = modifica testo
             {isTextKey(activeEdit) || selectedBoxLineId
               ? <>&nbsp;·&nbsp; <ZoomIn size={12} /> Scroll = size · Trascina = sposta</>
-              : activeEdit === "logoBox" || activeEdit === "tesseratiBox" || activeEdit === "listinoBox"
+              : activeEdit === "tesseratiBox" || activeEdit === "listinoBox"
                 ? <>&nbsp;·&nbsp; angolo = resize · scroll = scale</>
                 : photoMode ? <>&nbsp;·&nbsp; <ZoomIn size={12} /> Scroll = zoom · Ctrl/⌘Z = undo</> : null}
             {!photoMode && activeEdit && slide.bg && <>&nbsp;·&nbsp; Click foto per tornare al pan</>}
@@ -3502,18 +3426,6 @@ export default function EditorSlide({
               type="button"
               className="px-2 py-1 rounded text-[10px] border transition-colors"
               style={
-                activeEdit === "logoBox"
-                  ? { background: "#edf7ee", borderColor: GREEN, color: GREEN }
-                  : { borderColor: "#e4e4e8", color: "#666" }
-              }
-              onClick={() => setActiveEdit(activeEdit === "logoBox" ? null : "logoBox")}
-            >
-              Box logo
-            </button>
-            <button
-              type="button"
-              className="px-2 py-1 rounded text-[10px] border transition-colors"
-              style={
                 activeEdit === "tesseratiBox"
                   ? { background: "#edf7ee", borderColor: GREEN, color: GREEN }
                   : { borderColor: "#e4e4e8", color: "#666" }
@@ -3671,7 +3583,7 @@ export default function EditorSlide({
               )}
             </div>
           )}
-          {(activeEdit === "logoBox" || activeEdit === "tesseratiBox" || activeEdit === "listinoBox") && (
+          {(activeEdit === "tesseratiBox" || activeEdit === "listinoBox") && (
             <div className="grid grid-cols-2 gap-2">
               {(["x", "y", "w", "h"] as const).map((field) => (
                 <label key={field} className="flex flex-col gap-0.5">
@@ -3681,16 +3593,13 @@ export default function EditorSlide({
                     className="w-full px-2 py-1 text-xs border rounded font-mono outline-none"
                     style={{ borderColor: "#e4e4e8" }}
                     value={
-                      activeEdit === "logoBox"
-                        ? slide.logoBox[field]
-                        : activeEdit === "listinoBox"
+                      activeEdit === "listinoBox"
                           ? slide.listinoBox[field]
                           : slide.tesseratiBox[field]
                     }
                     onChange={(e) => {
                       const v = Number(e.target.value);
-                      if (activeEdit === "logoBox") updateLogoBox({ [field]: v });
-                      else if (activeEdit === "listinoBox") updateListinoBox({ [field]: v });
+                      if (activeEdit === "listinoBox") updateListinoBox({ [field]: v });
                       else updateTesseratiBox({ [field]: v });
                     }}
                   />
