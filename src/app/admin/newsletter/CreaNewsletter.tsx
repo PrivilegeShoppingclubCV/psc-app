@@ -469,6 +469,8 @@ function PassoFoto({
   const [msgTetto, setMsgTetto] = useState("");
   const [controllo, setControllo] = useState(0);
   const codaCarica = useRef<Promise<unknown>>(Promise.resolve());
+  // Le foto sul sito hanno sempre lo stesso nome: senza un ?v= nuovo il browser mostra quella vecchia dalla cache.
+  const [apertaIl] = useState(() => Date.now());
 
   useEffect(() => {
     if (stato) {
@@ -599,6 +601,7 @@ function PassoFoto({
         setFoto(p.ean, {
           stato: "caricata",
           rifai: false,
+          caricataIl: Date.now(),
           messaggio: d.inApp === false ? "Sul sito, ma nessun prodotto dell'app con questo EAN" : undefined,
         });
       } catch (e) {
@@ -725,7 +728,7 @@ function PassoFoto({
                 {x.falUrl && !sulSito ? (
                   <a href={x.falUrl} target="_blank" rel="noreferrer"><img src={x.falUrl} alt="Foto generata" /></a>
                 ) : sulSito ? (
-                  <img src={`${fotoBase}/${p.ean}.png?v=${lavoro.aggiornatoIl}`} alt="Foto sul sito" />
+                  <img src={`${fotoBase}/${p.ean}.png?v=${x.caricataIl ?? apertaIl}`} alt="Foto sul sito" />
                 ) : (
                   <span>{x.stato === "genero" ? "Genero… (fino a 2-3 minuti)" : "—"}</span>
                 )}
@@ -741,7 +744,7 @@ function PassoFoto({
                     onCambia={(t) => setFoto(p.ean, { taglio: t })}
                   />
                 ) : sulSito ? (
-                  <img src={`${fotoBase}/verticali/${p.ean}.jpg?v=${lavoro.aggiornatoIl}`} alt="Taglio per l'app sul sito" />
+                  <img src={`${fotoBase}/verticali/${p.ean}.jpg?v=${x.caricataIl ?? apertaIl}`} alt="Taglio per l'app sul sito" />
                 ) : (
                   <span>—</span>
                 )}
@@ -1012,6 +1015,7 @@ function PassoControllo({
   const { loghi } = useLoghi();
   const base = fotoBase || (process.env.NEXT_PUBLIC_FOTO_SITO_URL ?? "https://www.privilegeshoppingclub.it/foto-prodotti").replace(/\/+$/, "");
   const [fotoOk, setFotoOk] = useState<Record<string, boolean>>({});
+  const [apertaIl] = useState(() => Date.now());
   useEffect(() => {
     let vivo = true;
     (async () => {
@@ -1053,7 +1057,7 @@ function PassoControllo({
           return (
             <li key={p.ean}>
               <div className="cn-controllo__foto">
-                {fotoOk[p.ean] ? <img src={`${base}/${p.ean}.png?v=${lavoro.aggiornatoIl}`} alt="" /> : <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" onClick={() => indietro(1)}>{fotoOk[p.ean] === false ? "Manca la foto" : "…"}</button>}
+                {fotoOk[p.ean] ? <img src={`${base}/${p.ean}.png?v=${lavoro.foto[p.ean]?.caricataIl ?? apertaIl}`} alt="" /> : <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" onClick={() => indietro(1)}>{fotoOk[p.ean] === false ? "Manca la foto" : "…"}</button>}
                 {logo && <img className="cn-controllo__logo" src={urlLogo(logo)} alt="" />}
               </div>
               <div className="cn-controllo__testo">
@@ -1089,7 +1093,7 @@ function EditorAperto({ lavoro, bozza, onSlideCreate, onChiudi }: { lavoro: Lavo
   const iniziali: SlideIniziale[] = lavoro.prodotti.map((p) => {
     const pr = prezziSlide(p);
     const logo = logoDi(p, loghi, lavoro.logoScelto);
-    return { ean: p.ean, descrizione: p.descrizione, listino: pr.listino, tesserati: pr.tesserati, sconto: pr.sconto, logoUrl: logo ? urlLogo(logo) : null };
+    return { ean: p.ean, descrizione: p.descrizione, listino: pr.listino, tesserati: pr.tesserati, sconto: pr.sconto, logoUrl: logo ? urlLogo(logo) : null, fotoCaricataIl: lavoro.foto[p.ean]?.caricataIl };
   });
   // Stessi prodotti, loghi e prezzi = si riprendono le slide salvate.
   const firma = JSON.stringify([bozza.id, iniziali.map((s) => [s.ean, s.logoUrl, s.tesserati])]);
