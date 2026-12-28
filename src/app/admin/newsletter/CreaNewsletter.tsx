@@ -831,6 +831,11 @@ function useLoghi() {
   return { loghi, errore, carica, setLoghi };
 }
 
+/** Google Immagini sul logo della marca, preferendo quelli con sfondo trasparente. */
+function urlGoogleLogo(marca: string) {
+  return `https://www.google.com/search?tbm=isch&tbs=ic:trans&q=${encodeURIComponent(`${marca} logo`)}`;
+}
+
 /** Il logo di un prodotto: quello scelto a mano, altrimenti quello trovato per marca o descrizione. */
 function logoDi(p: ProdottoNL, loghi: LogoBrand[], scelto: Record<string, string>): LogoBrand | null {
   const s = scelto[p.ean];
@@ -843,6 +848,8 @@ function PassoLoghi({ lavoro, aggiorna, segnaLoghi, avanti }: { lavoro: Lavoro; 
   const { loghi, errore, carica } = useLoghi();
   const [invio, setInvio] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  // L'ultima marca cercata su Google: Ctrl+V fuori dai box carica il logo per lei.
+  const [cercato, setCercato] = useState<string | null>(null);
 
   const brand = useMemo(() => {
     const m = new Map<string, { nome: string; prodotti: ProdottoNL[] }>();
@@ -873,6 +880,29 @@ function PassoLoghi({ lavoro, aggiorna, segnaLoghi, avanti }: { lavoro: Lavoro; 
       setInvio(null);
     }
   };
+
+  // Ctrl+V ovunque nella pagina: va al box selezionato, altrimenti all'ultima marca cercata su Google.
+  useEffect(() => {
+    const suIncolla = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const file = Array.from(e.clipboardData?.items ?? []).find((i) => i.type.startsWith("image/"))?.getAsFile() ?? null;
+      const nome = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-marca]")?.dataset.marca ?? cercato;
+      if (!nome) {
+        if (file) setMsg("Clicca sul box della marca, poi premi Ctrl+V.");
+        return;
+      }
+      e.preventDefault();
+      if (!file) {
+        setMsg(`Negli appunti non c'è un'immagine: su Google clicca col destro sul logo e scegli «Copia immagine», poi torna qui e premi Ctrl+V.`);
+        return;
+      }
+      if (invio) return;
+      caricaLogo(nome, file);
+    };
+    document.addEventListener("paste", suIncolla);
+    return () => document.removeEventListener("paste", suIncolla);
+  });
 
   const scegli = (eans: string[], slug: string | undefined) =>
     aggiorna((l) => {
@@ -911,7 +941,13 @@ function PassoLoghi({ lavoro, aggiorna, segnaLoghi, avanti }: { lavoro: Lavoro; 
           const logo = logoDi(b.prodotti[0], loghi, lavoro.logoScelto);
           const scelto = lavoro.logoScelto[eans[0]];
           return (
-            <li key={b.nome + eans[0]} className={logo ? undefined : "cn-loghi--manca"}>
+            <li
+              key={b.nome + eans[0]}
+              className={`${logo ? "" : "cn-loghi--manca"}${b.nome && cercato === b.nome ? " cn-loghi--cercato" : ""}`}
+              tabIndex={b.nome ? 0 : undefined}
+              data-marca={b.nome || undefined}
+              title={b.nome ? "Clicca qui e premi Ctrl+V per incollare il logo copiato" : undefined}
+            >
               <div className="cn-loghi__img">{logo ? <img src={urlLogo(logo)} alt={`Logo ${b.nome}`} /> : <span>{scelto === "" ? "Nessun logo" : "Manca"}</span>}</div>
               <div className="cn-loghi__info">
                 <strong>{b.nome || "Senza marca"}</strong>
@@ -929,12 +965,28 @@ function PassoLoghi({ lavoro, aggiorna, segnaLoghi, avanti }: { lavoro: Lavoro; 
                   {invio === b.nome ? "Carico…" : logo ? "Sostituisci logo" : "Carica logo"}
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden disabled={!!invio || !b.nome} onChange={(e) => { caricaLogo(b.nome, e.target.files?.[0] ?? null); e.target.value = ""; }} />
                 </label>
+                {b.nome && (
+                  <a
+                    className="psc-btn psc-btn--ghost admin-btn--small"
+                    href={urlGoogleLogo(b.nome)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => { setCercato(b.nome); setMsg(""); }}
+                    title="Apre Google Immagini in una nuova scheda: copia il logo giusto, torna qui e premi Ctrl+V"
+                  >
+                    Cerca su Google ↗
+                  </a>
+                )}
+                {b.nome && cercato === b.nome && <span className="t-caption">Copia il logo su Google, poi torna qui e premi Ctrl+V.</span>}
               </div>
             </li>
           );
         })}
       </ul>
-      <p className="t-caption">Il logo caricato prende il nome della marca e vale per tutte le prossime newsletter. Meglio PNG con sfondo trasparente o SVG.</p>
+      <p className="t-caption">
+        Per un logo che manca: «Cerca su Google», clic destro sul logo → «Copia immagine», torna qui e premi Ctrl+V (oppure clicca sul box della marca e premi Ctrl+V).
+        Il logo caricato prende il nome della marca e vale per tutte le prossime newsletter. Meglio PNG con sfondo trasparente o SVG.
+      </p>
       <button type="button" className="psc-btn psc-btn--primary" onClick={avanti}>Avanti: controllo →</button>
     </section>
   );
