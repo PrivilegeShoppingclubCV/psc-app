@@ -6,6 +6,7 @@
 
   1. Se ReadyPro ha esportato un nuovo CSV dei clienti o delle vendite, invia
      all'app le righe nuove o modificate (e ogni tanto tutto il file).
+     Il file dei prodotti parte sempre intero, quando cambia.
   2. Scarica le tessere create in app e le aggiunge al file che ReadyPro importa,
      poi conferma all'app di averle salvate.
 
@@ -137,9 +138,12 @@ function Righe-Csv([string]$Testo) {
 # $Stato è il prefisso dei file con cui lo script ricorda l'ultimo invio.
 # Con -ControllaLunghezza un file molto più corto dell'ultimo inviato non parte
 # (export di ReadyPro interrotto a metà): errore nel log, come gli altri.
+# Con -SempreIntero (prodotti) il file parte sempre tutto, se è cambiato: tutti
+# i blocchi hanno lo stesso X-Invio e l'ultimo X-Ultimo-Blocco: 1, così l'app
+# mette a 0 pezzi i prodotti che nel file non ci sono più.
 # Restituisce l'esito del giro (inviato, invariato, in_scrittura, aperto,
 # senza_acapo, mancante) e un messaggio; gli errori sono eccezioni.
-function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza) {
+function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza, [switch]$SempreIntero) {
   $FileUltimoInvio = Join-Path $PSScriptRoot "$Stato.txt"
   $FileUltimoCsv = Join-Path $PSScriptRoot "$Stato.csv"
   $FileUltimoCompleto = Join-Path $PSScriptRoot "$Stato-completo.txt"
@@ -206,6 +210,12 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
   $impronta = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')
   $completo = -not (Test-Path $FileUltimoCompleto) -or
     ((Get-Item $FileUltimoCompleto).LastWriteTime -lt (Get-Date).AddDays(-$GiorniTraInviiCompleti))
+  if ($SempreIntero) {
+    if ((Test-Path $FileUltimoInvio) -and ((Get-Content $FileUltimoInvio -Raw).Trim() -eq $impronta)) {
+      return @{ Esito = 'invariato'; Messaggio = $null }
+    }
+    $completo = $true
+  }
   if (-not $completo -and (Test-Path $FileUltimoInvio) -and ((Get-Content $FileUltimoInvio -Raw).Trim() -eq $impronta)) {
     return @{ Esito = 'invariato'; Messaggio = $null }
   }
@@ -232,13 +242,19 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
   }
 
   $blocchi = [Math]::Ceiling($daInviare.Count / $RighePerInvio)
+  $invio = [guid]::NewGuid().ToString()
   $rifiutate = 0
   for ($b = 0; $b -lt $blocchi; $b++) {
     $da = $b * $RighePerInvio
     $a = [Math]::Min($da + $RighePerInvio, $daInviare.Count) - 1
     $corpo = $Latin1.GetBytes(((@($intestazione) + $daInviare[$da..$a]) -join "`r`n") + "`r`n")
     $nome = if ($blocchi -gt 1) { "$($file.Name) ($($b + 1) di $blocchi)" } else { $file.Name }
-    $r = Chiama-App 'POST' $Endpoint ($Auth + @{ 'X-Nome-File' = $nome }) $corpo
+    $intestazioni = $Auth + @{ 'X-Nome-File' = $nome }
+    if ($SempreIntero) {
+      $intestazioni['X-Invio'] = $invio
+      if ($b -eq $blocchi - 1) { $intestazioni['X-Ultimo-Blocco'] = '1' }
+    }
+    $r = Chiama-App 'POST' $Endpoint $intestazioni $corpo
     Scrivi-Log "File $Cosa inviato ($nome): $($r.Content)"
     try { $rifiutate += [int](($r.Content | ConvertFrom-Json).righe_errore) } catch { }
   }
@@ -261,10 +277,10 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
 # quando non si è mandato nulla: così il pannello vede un file bloccato.
 # $Nome = clienti, vendite o righe. Se l'app non risponde, l'esito si perde e
 # basta: non è un motivo per fermare il resto.
-function Invia-Csv([string]$Nome, [string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza) {
+function Invia-Csv([string]$Nome, [string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza, [switch]$SempreIntero) {
   $esito = $null; $errore = $null
   try {
-    $esito = Invia-CsvGiro $Percorso $Endpoint $Stato $Cosa $Auth -ControllaLunghezza:$ControllaLunghezza
+    $esito = Invia-CsvGiro $Percorso $Endpoint $Stato $Cosa $Auth -ControllaLunghezza:$ControllaLunghezza -SempreIntero:$SempreIntero
   } catch {
     $errore = $_
     $esito = @{ Esito = 'errore'; Messaggio = $_.Exception.Message }
@@ -290,6 +306,13 @@ function Invia-Vendite($Auth) {
 function Invia-Righe($Auth) {
   if (-not $cfg.FileRighe) { return }
   Invia-Csv 'righe' $cfg.FileRighe '/api/gestionale/righe' 'ultimo-invio-righe' 'righe scontrini' $Auth
+}
+
+# Il magazzino (prodotti.csv, esportato da ReadyPro alle 8, alle 14 e alle 20):
+# sempre intero quando cambia. Se FileProdotti non è configurato si salta.
+function Invia-Prodotti($Auth) {
+  if (-not $cfg.FileProdotti) { return }
+  Invia-Csv 'prodotti' $cfg.FileProdotti '/api/gestionale/prodotti' 'ultimo-invio-prodotti' 'prodotti' $Auth -ControllaLunghezza -SempreIntero
 }
 
 # 2. app -> ReadyPro: tessere create in app e recapiti modificati in app.
@@ -338,7 +361,7 @@ function Scarica-NuoviIscritti($Auth) {
 try {
   $auth = @{ Authorization = "Bearer $(Leggi-Chiave)" }
   $errori = 0
-  foreach ($passo in 'Invia-Clienti', 'Invia-Vendite', 'Invia-Righe', 'Scarica-NuoviIscritti') {
+  foreach ($passo in 'Invia-Clienti', 'Invia-Vendite', 'Invia-Righe', 'Invia-Prodotti', 'Scarica-NuoviIscritti') {
     try { & $passo $auth } catch { $errori++; Scrivi-Log "ERRORE in ${passo}: $($_.Exception.Message)" }
   }
   Get-ChildItem $cfg.CartellaLog -Filter 'sincronizza-*.log' |

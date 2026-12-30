@@ -35,7 +35,20 @@ export interface Lettura {
   /** Come sono state riconosciute le colonne. */
   formato: "titoli" | "excel" | "readypro";
   duplicati: number;
+  /**
+   * Le colonne di prodotti che il file porta davvero (nomi come in RigaProdotto).
+   * L'invio automatico da ReadyPro aggiorna solo queste: una colonna che il
+   * filtro non esporta non deve cancellare quello che c'è già nell'app.
+   */
+  campi: (keyof RigaProdotto)[];
 }
+
+const CAMPI_DB: Record<Campo, (keyof RigaProdotto)[]> = {
+  ean: ["ean"], sku: ["sku"], marca: ["marca"], descrizione: ["descrizione"], colore: ["colore"], taglia: ["taglia"],
+  disponibilita: ["disponibilita"], prezzo_listino: ["prezzo_listino"], prezzo_soci: ["prezzo_soci"], iva: ["iva"],
+  note1: ["scadenza", "note_scadenza"], note2: ["scadenza_2", "note_scadenza"], tipo_6: ["tipo_6"], tipo_7: ["tipo_7"],
+  categoria: ["categoria"], arrivo: ["arrivato_il"], promo: ["prezzo_promo"], newsletter: ["data_newsletter"],
+};
 
 type Campo = "ean" | "sku" | "marca" | "descrizione" | "colore" | "taglia" | "disponibilita" | "prezzo_listino"
   | "prezzo_soci" | "iva" | "note1" | "note2" | "tipo_6" | "tipo_7" | "categoria" | "arrivo" | "promo" | "newsletter";
@@ -52,7 +65,7 @@ function campoDaTitolo(titolo: string): Campo | null {
   if (!t) return null;
   if (t.includes("newsletter")) return "newsletter";
   if (t.includes("promo")) return "promo";
-  if (t.includes("ean")) return "ean";
+  if (t.includes("ean") || t.startsWith("cod barre") || t.startsWith("codice a barre") || t === "barcode") return "ean";
   if (t.includes("sku")) return "sku";
   if (t.startsWith("marca")) return "marca";
   if (t.startsWith("descrizione")) return "descrizione";
@@ -114,7 +127,7 @@ export function leggiRighe(testo: string): Lettura {
   let colonne: (Campo | null)[];
   let formato: Lettura["formato"];
   let dati = piene;
-  if (piene[0]?.celle.some((c) => norm(c).includes("ean"))) {
+  if (piene[0]?.celle.some((c) => campoDaTitolo(c) === "ean")) {
     const visti = new Set<Campo>();
     colonne = piene[0].celle.map((t) => {
       const c = campoDaTitolo(t);
@@ -193,5 +206,6 @@ export function leggiRighe(testo: string): Lettura {
     const prima = perEan.get(ean);
     if (prima !== undefined) { righe[prima] = riga; duplicati++; } else { perEan.set(ean, righe.length); righe.push(riga); }
   }
-  return { righe, errori, formato, duplicati };
+  const campi = [...new Set(colonne.flatMap((c) => (c ? CAMPI_DB[c] : [])))];
+  return { righe, errori, formato, duplicati, campi };
 }
