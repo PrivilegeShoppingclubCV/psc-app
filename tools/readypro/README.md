@@ -100,6 +100,13 @@ Le vendite senza tessera e quelle sotto il primo punto si saltano; un reso (tota
 
 Le righe di vendite senza tessera si cancellano dopo un giorno.
 
+## Magazzino (prodotti)
+
+1. In ReadyPro il filtro di esportazione prodotti scrive `C:\PSC\export\prodotti.csv` (alle 8, alle 14 e alle 20), con la riga dei titoli e le stesse impostazioni CSV degli altri file.
+2. In `config.json` imposta `FileProdotti` con quel percorso.
+3. Quando il file cambia lo script lo manda **intero** all'app. Le colonne si riconoscono dai titoli come nell'import a mano (Admin → Prodotti → Importa): serve almeno la colonna EAN (o *Codice a barre*) e la descrizione. Si aggiornano solo le colonne presenti: una colonna tolta dal filtro non cancella i dati già nell'app.
+4. A file finito i prodotti che non ci sono più vanno a 0 pezzi (spariscono dalle offerte, foto e schede restano). Se il file ha meno dell'80% dei prodotti disponibili nell'app non si azzera nulla (export fermato a metà?) e il log lo dice.
+
 ## Se qualcosa va storto
 
 - **Una tessera resta "in attivazione".** La vista `tessere_in_attesa_cassa` (o la Panoramica del pannello) mostra da quante ore aspetta, quando è stata mandata e quando il server l'ha ritirata. Ritirata ma non attiva = ReadyPro non l'ha importata o non la esporta col codice giusto.

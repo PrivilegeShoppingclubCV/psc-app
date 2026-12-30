@@ -8,7 +8,7 @@ import { chiaveDa, errore, erroreDb, nonConfigurato, supabaseGestionale } from "
 //   {"file":"clienti","esito":"aperto","messaggio":"…","file_modificato_il":"2026-12-24T09:30:00+01:00"}
 // Il pannello lo usa per l'errore "i clienti non arrivano".
 
-const FILE = new Set(["clienti", "vendite", "righe"]);
+const FILE = new Set(["clienti", "vendite", "righe", "prodotti"]);
 
 export async function POST(request: Request) {
   const supabase = supabaseGestionale();
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   }
   const file = String(corpo.file ?? "");
   const esito = String(corpo.esito ?? "").slice(0, 30);
-  if (!FILE.has(file) || !esito) return errore(400, "Servono file (clienti, vendite o righe) ed esito.");
+  if (!FILE.has(file) || !esito) return errore(400, "Servono file (clienti, vendite, righe o prodotti) ed esito.");
   const modificato = typeof corpo.file_modificato_il === "string" && !Number.isNaN(Date.parse(corpo.file_modificato_il))
     ? new Date(corpo.file_modificato_il).toISOString()
     : null;

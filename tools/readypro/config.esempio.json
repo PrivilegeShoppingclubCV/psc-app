@@ -3,6 +3,7 @@
   "FileClienti": "C:\\PSC\\export\\clienti.csv",
   "FileVendite": "",
   "FileRighe": "",
+  "FileProdotti": "C:\\PSC\\export\\prodotti.csv",
   "FileNuoviIscritti": "C:\\PSC\\import\\nuovi-iscritti.csv",
   "CodificaNuoviIscritti": "windows-1252",
   "CartellaLog": "C:\\PSC\\log",
