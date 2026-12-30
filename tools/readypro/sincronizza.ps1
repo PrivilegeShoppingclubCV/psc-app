@@ -1,4 +1,4 @@
-<#
+﻿<#
   Sincronizzazione tra ReadyPro e l'app del Privilege Shopping Club.
 
   Gira sul server dei negozi come attività pianificata. Fa solo connessioni in
@@ -266,7 +266,7 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
   $tipo = if ($completo) { 'invio completo' } else { 'solo cambiate' }
   $m = "$($daInviare.Count) righe di $($dati.Count) inviate ($tipo)."
   Scrivi-Log "File ${Cosa}: $m"
-  # Righe arrivate ma rifiutate dall'app (motivo in Admin → Gestionale): non si
+  # Righe arrivate ma rifiutate dall'app (motivo in Admin -> Gestionale): non si
   # rimandano a ogni giro, tornerebbero rifiutate; ripartono con l'invio completo
   # settimanale o subito cancellando $Stato-completo.txt dopo aver corretto.
   if ($rifiutate -gt 0) { return @{ Esito = 'righe_rifiutate'; Messaggio = "$m L'app ne ha rifiutate $rifiutate." } }
