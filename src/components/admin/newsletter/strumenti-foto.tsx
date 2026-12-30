@@ -72,7 +72,32 @@ export function immagineDaAppunti(e: React.ClipboardEvent): File | null {
   return null;
 }
 
-/** C'è la foto sul sito? Con un <img>: niente CORS. */
+/**
+ * Quali EAN hanno già <EAN>.png sul sito. Chiede al server (HEAD, pochi byte, in parallelo);
+ * per quelli che il server non è riuscito a controllare ripiega su esisteSulSito, uno alla volta.
+ */
+export async function fotoSulSito(eans: string[], base: string): Promise<Record<string, boolean>> {
+  const esito: Record<string, boolean> = {};
+  let dalServer: Record<string, boolean | null> = {};
+  try {
+    const r = await fetch("/api/admin/newsletter/sul-sito", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eans }),
+      cache: "no-store",
+    });
+    if (r.ok) dalServer = ((await r.json()) as { sulSito?: Record<string, boolean | null> }).sulSito ?? {};
+  } catch {
+    /* ripiego sotto */
+  }
+  for (const ean of eans) {
+    const v = dalServer[ean];
+    esito[ean] = typeof v === "boolean" ? v : await esisteSulSito(`${base}/${ean}.png`);
+  }
+  return esito;
+}
+
+/** C'è la foto sul sito? Con un <img>: niente CORS (scarica tutta la foto: per molti EAN meglio fotoSulSito). */
 export function esisteSulSito(url: string) {
   return new Promise<boolean>((res) => {
     const i = new Image();

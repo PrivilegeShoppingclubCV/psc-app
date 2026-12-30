@@ -21,7 +21,7 @@ import {
   ETICHETTE_IMMAGINE,
   TaglioVerticale,
   comprimi,
-  esisteSulSito,
+  fotoSulSito,
   fileComeDataUrl,
   immagineDaAppunti,
   json,
@@ -57,6 +57,8 @@ function ripulisci(l: Lavoro): Lavoro {
   }
   return { ...lavoroNuovo(), ...l, foto, passo: Math.min(l.passo ?? 0, 3) };
 }
+
+const MSG_RIFAI_SUL_SITO = "Sul sito c'è già una foto: avevi scelto di rifarla.";
 
 const STATI: Record<FotoLavoro["stato"], string> = {
   da_controllare: "Controllo…",
@@ -480,22 +482,33 @@ function PassoFoto({
     }
   }, [stato]);
 
-  // Quali hanno già la foto sul sito: si saltano.
+  // Quali hanno già la foto sul sito: si saltano. Finché il controllo non risponde la riga dice
+  // «Controllo…» e non «Da fare», così «Genera le N che mancano» non le rifà per sbaglio.
   useEffect(() => {
     let vivo = true;
-    (async () => {
-      for (const p of lavoroRef.current.prodotti) {
-        const f = lavoroRef.current.foto[p.ean];
-        if (f && f.stato !== "manca" && f.stato !== "sul_sito") continue;
-        const c = await esisteSulSito(`${fotoBase}/${p.ean}.png`);
-        if (!vivo) return;
-        const ora = lavoroRef.current.foto[p.ean];
-        if (ora && ora.stato !== "manca" && ora.stato !== "sul_sito") continue;
-        setFoto(p.ean, { stato: c && !ora?.rifai ? "sul_sito" : "manca" });
+    const daControllare = (e: string) => {
+      const f = lavoroRef.current.foto[e];
+      return !f || f.stato === "manca" || f.stato === "sul_sito" || f.stato === "da_controllare";
+    };
+    const eans = lavoroRef.current.prodotti.map((p) => p.ean).filter(daControllare);
+    if (!eans.length) return;
+    for (const e of eans) setFoto(e, { stato: "da_controllare" });
+    fotoSulSito(eans, fotoBase).then((sulSito) => {
+      if (!vivo) return;
+      for (const e of eans) {
+        const ora = lavoroRef.current.foto[e];
+        if (ora && ora.stato !== "da_controllare") continue;
+        const c = !!sulSito[e];
+        setFoto(e, {
+          stato: c && !ora?.rifai ? "sul_sito" : "manca",
+          messaggio: c && ora?.rifai ? MSG_RIFAI_SUL_SITO : ora?.messaggio === MSG_RIFAI_SUL_SITO ? undefined : ora?.messaggio,
+        });
       }
-    })();
+    });
     return () => {
       vivo = false;
+      // Interrotto a metà (cambio passo): chi era in controllo torna «Da fare» e si ricontrolla alla prossima apertura.
+      for (const e of eans) if (lavoroRef.current.foto[e]?.stato === "da_controllare") setFoto(e, { stato: "manca" });
     };
   }, [fotoBase, controllo, lavoroRef, setFoto]);
 
@@ -695,7 +708,7 @@ function PassoFoto({
       <ul className="cn-foto">
         {prodotti.map((p) => {
           const x = f(p.ean);
-          const occupata = ["in_coda", "cerco", "genero", "carico"].includes(x.stato);
+          const occupata = ["da_controllare", "in_coda", "cerco", "genero", "carico"].includes(x.stato);
           const sulSito = x.stato === "sul_sito" || x.stato === "caricata";
           return (
             <li
@@ -794,6 +807,9 @@ function PassoFoto({
                 )}
                 {sulSito && (
                   <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" disabled={inCorso} onClick={() => setFoto(p.ean, { stato: "manca", rifai: true })}>Rifai questa foto</button>
+                )}
+                {x.rifai && x.stato === "manca" && !x.falUrl && x.messaggio === MSG_RIFAI_SUL_SITO && (
+                  <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" disabled={inCorso} onClick={() => setFoto(p.ean, { stato: "sul_sito", rifai: false, messaggio: undefined })}>Tieni quella del sito</button>
                 )}
                 {!sulSito && <span className="t-caption">Puoi anche incollare la foto di partenza: clicca sulla riga e premi Ctrl+V.</span>}
               </div>
@@ -1018,13 +1034,10 @@ function PassoControllo({
   const [apertaIl] = useState(() => Date.now());
   useEffect(() => {
     let vivo = true;
-    (async () => {
-      for (const p of lavoro.prodotti) {
-        const ok = await esisteSulSito(`${base}/${p.ean}.png`);
-        if (!vivo) return;
-        setFotoOk((c) => ({ ...c, [p.ean]: ok }));
-      }
-    })();
+    if (lavoro.prodotti.length)
+      fotoSulSito(lavoro.prodotti.map((p) => p.ean), base).then((ok) => {
+        if (vivo) setFotoOk(ok);
+      });
     return () => {
       vivo = false;
     };
