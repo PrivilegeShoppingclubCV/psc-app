@@ -722,6 +722,23 @@ function numeroPrezzo(raw: string): number {
   return parseFloat(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
 }
 
+/**
+ * Sconto calcolato dai due prezzi della slide, arrotondato all'intero: «-27%».
+ * "" se non c'è sconto (anche quando arrotondato fa 0%), null se un prezzo manca o non è un numero.
+ */
+function scontoDaPrezzi(listino: string, tesserati: string): string | null {
+  const l = numeroPrezzo(listino);
+  const s = numeroPrezzo(tesserati);
+  if (!Number.isFinite(l) || !Number.isFinite(s) || l <= 0) return null;
+  const pct = Math.round((1 - s / l) * 100);
+  return pct > 0 ? `-${pct}%` : "";
+}
+
+/** Lo sconto da mostrare: sempre calcolato dai prezzi; il testo scritto a mano vale solo se i prezzi non sono numeri. */
+function scontoSlide(slide: Pick<Slide, "prezzoListino" | "prezzoTesserati" | "sconto">): string {
+  return scontoDaPrezzi(slide.prezzoListino, slide.prezzoTesserati) ?? slide.sconto;
+}
+
 /** Vero se il prezzo tesserati è più basso del listino di più di 5 centesimi. */
 function scontoVisibile(listino: string, tesserati: string): boolean {
   const l = numeroPrezzo(listino);
@@ -745,7 +762,7 @@ function slideFromPositionalCols(cols: string[]): Slide | null {
     descrizione,
     prezzoListino,
     prezzoTesserati,
-    sconto: formatSconto(cols[7]),
+    sconto: scontoDaPrezzi(prezzoListino, prezzoTesserati) ?? formatSconto(cols[7]),
     ...(nascondiSconto && {
       visibility: { ...defaultVisibility(), listinoBox: false, labelListino: false, prezzoListino: false, sconto: false },
     }),
@@ -1050,8 +1067,9 @@ async function renderSlideBlob(slide: Slide, H: number, fontFam: string, cardSha
       color: "#b7b7b7", weight: 400, fontFam,
     });
   }
-  if (vis.sconto && slide.sconto) {
-    drawLayoutText(ctx, textLayout.sconto, slide.sconto, {
+  const testoSconto = scontoSlide(slide);
+  if (vis.sconto && testoSconto) {
+    drawLayoutText(ctx, textLayout.sconto, testoSconto, {
       color: "white", weight: 400, fontFam, letterSpacing: -2,
     });
   }
@@ -1504,13 +1522,15 @@ interface EditableTextProps {
   fontFam?: string;
   /** Se presente, il testo rimpicciolisce per non superare la larghezza di questo campione. */
   fitTo?: string;
+  /** Testo calcolato (es. lo sconto dai prezzi): si sposta e ridimensiona, ma non si scrive. */
+  readOnly?: boolean;
 }
 
 function EditableText({
   textKey, style, active, onSelect, onChange, previewScale,
   color, fontWeight = 400, letterSpacing,
   value, onValueChange, displayValue, placeholder = "",
-  multiline = false, zIndex = 7, fontFam, fitTo,
+  multiline = false, zIndex = 7, fontFam, fitTo, readOnly = false,
 }: EditableTextProps) {
   useFontsVersion();
   const dragging = useRef(false);
@@ -1608,6 +1628,7 @@ function EditableText({
         e.stopPropagation();
         e.preventDefault();
         onSelect();
+        if (readOnly) return;
         valueAtEditStart.current = value;
         setEditing(true);
       }}
@@ -2147,8 +2168,9 @@ function SlideCard({
           onSelect={() => { onSelectBoxLine(null); onSetEdit("sconto"); }}
           onChange={(p) => onUpdateText("sconto", p)}
           previewScale={scale} color="white" fontWeight={400} letterSpacing="-2px"
-          value={slide.sconto}
+          value={scontoSlide(slide)}
           onValueChange={(v) => onUpdateSlide({ sconto: v })}
+          readOnly={scontoDaPrezzi(slide.prezzoListino, slide.prezzoTesserati) !== null}
           placeholder="-50%"
         />
       )}
@@ -3415,9 +3437,15 @@ export default function EditorSlide({
           <Field label="Prezzo di Listino (€)">
             <input className="w-full px-2.5 py-1.5 text-sm border rounded outline-none font-mono" style={{ borderColor: "#e4e4e8" }} value={slide.prezzoListino} onChange={(e) => updateSlide({ prezzoListino: e.target.value })} onFocus={(e) => (e.target.style.borderColor = GREEN)} onBlur={(e) => (e.target.style.borderColor = "#e4e4e8")} placeholder="14,90" />
           </Field>
-          <Field label="Testo sconto (es. «-50%» oppure «-50»)">
-            <input className="w-full px-2.5 py-1.5 text-sm border rounded outline-none font-mono" style={{ borderColor: "#e4e4e8" }} value={slide.sconto} onChange={(e) => updateSlide({ sconto: e.target.value })} onFocus={(e) => (e.target.style.borderColor = GREEN)} onBlur={(e) => (e.target.style.borderColor = "#e4e4e8")} placeholder="-50%" />
-          </Field>
+          {scontoDaPrezzi(slide.prezzoListino, slide.prezzoTesserati) !== null ? (
+            <Field label="Sconto (calcolato da listino e tesserati, arrotondato)">
+              <input className="w-full px-2.5 py-1.5 text-sm border rounded outline-none font-mono" style={{ borderColor: "#e4e4e8", background: "#f6f6f8", color: "#555" }} value={scontoSlide(slide) || "nessuno sconto"} readOnly title="Si aggiorna da solo quando cambi un prezzo" />
+            </Field>
+          ) : (
+            <Field label="Testo sconto (es. «-50%» oppure «-50»)">
+              <input className="w-full px-2.5 py-1.5 text-sm border rounded outline-none font-mono" style={{ borderColor: "#e4e4e8" }} value={slide.sconto} onChange={(e) => updateSlide({ sconto: e.target.value })} onFocus={(e) => (e.target.style.borderColor = GREEN)} onBlur={(e) => (e.target.style.borderColor = "#e4e4e8")} placeholder="-50%" />
+            </Field>
+          )}
         </Section>
 
         <Section label="Altezza slide" accent="#fff1c9" accentText="#9a7f35">
