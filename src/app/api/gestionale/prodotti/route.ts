@@ -69,10 +69,16 @@ export async function POST(request: Request) {
     azzerati = Number(data ?? 0);
   }
 
+  // Gli articoli senza EAN in ReadyPro (es. molte scarpe) non possono entrare
+  // nell'app: si contano a parte, non come errori, altrimenti il pannello
+  // segnalerebbe un problema a ogni giro.
+  const senzaEan = lettura.errori.filter((e) => e.motivo === "Manca il codice EAN").length;
+  const errori = lettura.errori.filter((e) => e.motivo !== "Manca il codice EAN");
   return NextResponse.json({
     righe_ok: salvati,
-    righe_errore: lettura.errori.length,
-    ...(lettura.errori.length > 0 && { errori: lettura.errori.slice(0, 10) }),
+    righe_errore: errori.length,
+    ...(senzaEan > 0 && { senza_ean_saltate: senzaEan }),
+    ...(errori.length > 0 && { errori: errori.slice(0, 10) }),
     ...(lettura.duplicati > 0 && { duplicati: lettura.duplicati }),
     ...(azzerati !== undefined && { azzerati }),
     ...(ultimaIncompleta && { ultima_riga_incompleta_scartata: true }),
