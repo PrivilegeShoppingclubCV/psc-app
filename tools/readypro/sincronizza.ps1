@@ -1,7 +1,7 @@
-﻿<#
+<#
   Sincronizzazione tra ReadyPro e l'app del Privilege Shopping Club.
 
-  Gira sul server dei negozi come attività pianificata. Fa solo connessioni in
+  Gira sul server dei negozi come attivita' pianificata. Fa solo connessioni in
   uscita verso l'app (HTTPS): nessuna porta aperta, nessuna cartella condivisa.
 
   1. Se ReadyPro ha esportato un nuovo CSV dei clienti o delle vendite, invia
@@ -12,8 +12,8 @@
 
   Uso (PowerShell come amministratore, nella cartella dello script):
     .\sincronizza.ps1 -ImpostaChiave   salva la chiave, cifrata, leggibile solo da amministratori e SYSTEM
-    .\sincronizza.ps1 -Installa        crea l'attività pianificata
-    .\sincronizza.ps1                  una sincronizzazione ora (è quello che esegue l'attività)
+    .\sincronizza.ps1 -Installa        crea l'attivita' pianificata
+    .\sincronizza.ps1                  una sincronizzazione ora (e' quello che esegue l'attivita')
 
   Istruzioni complete: README.md nella stessa cartella.
 #>
@@ -29,7 +29,7 @@ Add-Type -AssemblyName System.Security
 
 $NomeAttivita = 'PSC - Sincronizzazione ReadyPro'
 $FileChiave = Join-Path $PSScriptRoot 'chiave.bin'
-# Latin-1 legge e riscrive ogni byte così com'è: il file arriva all'app nella sua
+# Latin-1 legge e riscrive ogni byte cosi' com'e': il file arriva all'app nella sua
 # codifica originale (UTF-8 o Windows-1252), che l'app riconosce da sola.
 $Latin1 = [Text.Encoding]::GetEncoding(28591)
 
@@ -40,7 +40,7 @@ $RighePerInvio = if ($cfg.RighePerInvio) { [int]$cfg.RighePerInvio } else { 1000
 $GiorniTraInviiCompleti = if ($cfg.GiorniTraInviiCompleti) { [int]$cfg.GiorniTraInviiCompleti } else { 7 }
 $MinutiFileFermo = if ($cfg.MinutiFileFermo) { [int]$cfg.MinutiFileFermo } else { 10 }
 
-# Solo amministratori e SYSTEM (per SID, così funziona anche su Windows in italiano).
+# Solo amministratori e SYSTEM (per SID, cosi' funziona anche su Windows in italiano).
 function Limita-Accesso([string]$Percorso) {
   $eredita = if (Test-Path $Percorso -PathType Container) { '(OI)(CI)' } else { '' }
   & icacls $Percorso /inheritance:r /grant:r "*S-1-5-18:$($eredita)F" "*S-1-5-32-544:$($eredita)F" | Out-Null
@@ -79,7 +79,7 @@ if ($Installa) {
   Register-ScheduledTask -TaskName $NomeAttivita -Action $azione -Trigger $avvio -Principal $utente `
     -Settings $opzioni -Description 'Invia i clienti di ReadyPro all''app PSC e scarica le tessere create in app.' -Force | Out-Null
   Limita-Accesso $PSScriptRoot
-  Write-Host "Attività ""$NomeAttivita"" creata: parte tra un minuto e poi ogni $($cfg.MinutiTraInvii) minuti."
+  Write-Host "Attivita' ""$NomeAttivita"" creata: parte tra un minuto e poi ogni $($cfg.MinutiTraInvii) minuti."
   exit 0
 }
 
@@ -135,12 +135,12 @@ function Righe-Csv([string]$Testo) {
 # 1. ReadyPro -> app: un CSV (clienti o vendite), solo le righe cambiate
 # dall'ultimo invio riuscito (una riga diversa = nuova o modificata), a blocchi.
 # Ogni GiorniTraInviiCompleti giorni, o se cambiano le colonne, si manda tutto.
-# $Stato è il prefisso dei file con cui lo script ricorda l'ultimo invio.
-# Con -ControllaLunghezza un file molto più corto dell'ultimo inviato non parte
-# (export di ReadyPro interrotto a metà): errore nel log, come gli altri.
-# Con -SempreIntero (prodotti) il file parte sempre tutto, se è cambiato: tutti
-# i blocchi hanno lo stesso X-Invio e l'ultimo X-Ultimo-Blocco: 1, così l'app
-# mette a 0 pezzi i prodotti che nel file non ci sono più.
+# $Stato e' il prefisso dei file con cui lo script ricorda l'ultimo invio.
+# Con -ControllaLunghezza un file molto piu' corto dell'ultimo inviato non parte
+# (export di ReadyPro interrotto a meta'): errore nel log, come gli altri.
+# Con -SempreIntero (prodotti) il file parte sempre tutto, se e' cambiato: tutti
+# i blocchi hanno lo stesso X-Invio e l'ultimo X-Ultimo-Blocco: 1, cosi' l'app
+# mette a 0 pezzi i prodotti che nel file non ci sono piu'.
 # Restituisce l'esito del giro (inviato, invariato, in_scrittura, aperto,
 # senza_acapo, mancante) e un messaggio; gli errori sono eccezioni.
 function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza, [switch]$SempreIntero) {
@@ -153,14 +153,14 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
     return @{ Esito = 'mancante'; Messaggio = $m }
   }
   $file = Get-Item $Percorso
-  # ReadyPro può aver appena riscritto il file: invece di saltare il giro (se ReadyPro
+  # ReadyPro puo' aver appena riscritto il file: invece di saltare il giro (se ReadyPro
   # esporta sempre poco prima dello script si salterebbe per ore), aspetto che sia
   # fermo da 15 secondi e che nessuno lo stia scrivendo. Al massimo 2 minuti.
   # Chi lo tiene aperto solo per leggerlo (antivirus, l'altra macchina in rete,
   # un'anteprima) non conta: conta solo chi lo tiene aperto anche in scrittura.
-  # Un file fermo da più di MinutiFileFermo (10) ma ancora tenuto aperto in
+  # Un file fermo da piu' di MinutiFileFermo (10) ma ancora tenuto aperto in
   # scrittura (Excel, un export di ReadyPro rimasto appeso) si legge lo stesso:
-  # se è a metà lo fermano i controlli sotto (a capo finale, lunghezza) e l'app
+  # se e' a meta' lo fermano i controlli sotto (a capo finale, lunghezza) e l'app
   # scarta l'ultima riga tagliata. Prima restava bloccato per ore senza dirlo.
   $scadenza = (Get-Date).AddMinutes(2)
   while ($true) {
@@ -186,7 +186,7 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
     Start-Sleep -Seconds 5
   }
 
-  # Lettura che non dà fastidio a chi lo tiene aperto (e non si blocca per lui).
+  # Lettura che non da' fastidio a chi lo tiene aperto (e non si blocca per lui).
   try {
     $flusso = New-Object IO.FileStream($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
     try { $memoria = New-Object IO.MemoryStream; $flusso.CopyTo($memoria); $bytes = $memoria.ToArray() } finally { $flusso.Dispose() }
@@ -195,8 +195,8 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
     Scrivi-Log $m; return @{ Esito = 'aperto'; Messaggio = $m }
   }
 
-  # Un file a cui manca l'a capo finale, quando di solito ReadyPro lo mette, è
-  # quasi sempre un file ancora a metà (l'ultima riga è tagliata): lo si lascia
+  # Un file a cui manca l'a capo finale, quando di solito ReadyPro lo mette, e'
+  # quasi sempre un file ancora a meta' (l'ultima riga e' tagliata): lo si lascia
   # al giro dopo. Lo script impara da solo se ReadyPro mette l'a capo finale:
   # se non lo mette mai, questo controllo non scatta e nessun cliente si perde.
   $FileACapo = Join-Path $PSScriptRoot "$Stato-acapo.txt"
@@ -227,8 +227,8 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
   $precedenti = if (Test-Path $FileUltimoCsv) { Righe-Csv ([IO.File]::ReadAllText($FileUltimoCsv, $Latin1)) } else { @() }
   $righePrima = [Math]::Max($precedenti.Count - 1, 0)
   if ($ControllaLunghezza -and $righePrima -ge 100 -and $dati.Count -lt [Math]::Floor($righePrima * 0.9)) {
-    throw ("File $Cosa con $($dati.Count) righe, l'ultima volta $($righePrima): l'export di ReadyPro si è " +
-      "probabilmente fermato a metà, non lo invio. Se il filtro è stato ristretto apposta, cancella $FileUltimoCsv.")
+    throw ("File $Cosa con $($dati.Count) righe, l'ultima volta $($righePrima): l'export di ReadyPro si e' " +
+      "probabilmente fermato a meta', non lo invio. Se il filtro e' stato ristretto apposta, cancella $FileUltimoCsv.")
   }
 
   $daInviare = $dati
@@ -274,9 +274,9 @@ function Invia-CsvGiro([string]$Percorso, [string]$Endpoint, [string]$Stato, [st
 }
 
 # Un giro su un file, e poi l'esito all'app (POST /api/gestionale/stato), anche
-# quando non si è mandato nulla: così il pannello vede un file bloccato.
+# quando non si e' mandato nulla: cosi' il pannello vede un file bloccato.
 # $Nome = clienti, vendite o righe. Se l'app non risponde, l'esito si perde e
-# basta: non è un motivo per fermare il resto.
+# basta: non e' un motivo per fermare il resto.
 function Invia-Csv([string]$Nome, [string]$Percorso, [string]$Endpoint, [string]$Stato, [string]$Cosa, $Auth, [switch]$ControllaLunghezza, [switch]$SempreIntero) {
   $esito = $null; $errore = $null
   try {
@@ -295,30 +295,30 @@ function Invia-Clienti($Auth) {
   Invia-Csv 'clienti' $cfg.FileClienti '/api/gestionale/clienti' 'ultimo-invio' 'clienti' $Auth -ControllaLunghezza
 }
 
-# Le vendite servono per i punti: se FileVendite non è configurato si salta.
+# Le vendite servono per i punti: se FileVendite non e' configurato si salta.
 function Invia-Vendite($Auth) {
   if (-not $cfg.FileVendite) { return }
   Invia-Csv 'vendite' $cfg.FileVendite '/api/gestionale/vendite' 'ultimo-invio-vendite' 'vendite' $Auth
 }
 
-# I prodotti dentro gli scontrini: dopo le vendite, così lo scontrino esiste già.
-# Se FileRighe non è configurato si salta.
+# I prodotti dentro gli scontrini: dopo le vendite, cosi' lo scontrino esiste gia'.
+# Se FileRighe non e' configurato si salta.
 function Invia-Righe($Auth) {
   if (-not $cfg.FileRighe) { return }
   Invia-Csv 'righe' $cfg.FileRighe '/api/gestionale/righe' 'ultimo-invio-righe' 'righe scontrini' $Auth
 }
 
 # Il magazzino (prodotti.csv, esportato da ReadyPro alle 8, alle 14 e alle 20):
-# sempre intero quando cambia. Se FileProdotti non è configurato si salta.
+# sempre intero quando cambia. Se FileProdotti non e' configurato si salta.
 function Invia-Prodotti($Auth) {
   if (-not $cfg.FileProdotti) { return }
   Invia-Csv 'prodotti' $cfg.FileProdotti '/api/gestionale/prodotti' 'ultimo-invio-prodotti' 'prodotti' $Auth -ControllaLunghezza -SempreIntero
 }
 
 # 2. app -> ReadyPro: tessere create in app e recapiti modificati in app.
-# ReadyPro importa sempre lo stesso file. Se c'è ancora il file del giro prima
+# ReadyPro importa sempre lo stesso file. Se c'e' ancora il file del giro prima
 # (ReadyPro non l'ha ancora importato), le righe nuove si aggiungono in fondo;
-# una tessera già presente viene sostituita dalla riga nuova, che ha i dati più
+# una tessera gia' presente viene sostituita dalla riga nuova, che ha i dati piu'
 # recenti.
 function Scarica-NuoviIscritti($Auth) {
   $r = Chiama-App 'GET' '/api/gestionale/nuovi-iscritti' $Auth
@@ -349,7 +349,7 @@ function Scarica-NuoviIscritti($Auth) {
   $contenuto.Add($intestazione)
   foreach ($riga in $perTessera.Values) { $contenuto.Add($riga) }
 
-  # Scrittura in un file temporaneo e poi rinomina: ReadyPro non legge mai un file a metà.
+  # Scrittura in un file temporaneo e poi rinomina: ReadyPro non legge mai un file a meta'.
   $temporaneo = "$destinazione.tmp"
   [IO.File]::WriteAllLines($temporaneo, $contenuto, $codifica)
   Move-Item -Force $temporaneo $destinazione
