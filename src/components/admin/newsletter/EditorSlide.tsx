@@ -71,6 +71,8 @@ interface SlideVisibility {
   descrizione: boolean;
   /** White rounded plate behind the logo image */
   logoBoxBg: boolean;
+  /** Box bianco dei prezzi (box tesserati / box singolo). false = sparisce con tutto il testo che ha dentro. */
+  tesseratiBox: boolean;
 }
 
 /** Freeform text line inside the tesserati / single box */
@@ -149,6 +151,7 @@ function defaultVisibility(): SlideVisibility {
     prezzoTesserati: true,
     descrizione: true,
     logoBoxBg: true,
+    tesseratiBox: true,
   };
 }
 
@@ -1011,12 +1014,14 @@ async function renderSlideBlob(slide: Slide, H: number, fontFam: string, cardSha
     ctx.restore();
   }
 
-  // 5. Tesserati box (front)
-  ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.40)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
-  ctx.fillStyle = "white";
-  rrect(ctx, tesseratiBox.x, tesseratiBox.y, tesseratiBox.w, tesseratiBox.h, PBOX_RADIUS); ctx.fill();
-  ctx.restore();
+  // 5. Tesserati box (front) — optional: nascosto porta via anche righe e prezzo tesserati
+  if (vis.tesseratiBox) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.40)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
+    ctx.fillStyle = "white";
+    rrect(ctx, tesseratiBox.x, tesseratiBox.y, tesseratiBox.w, tesseratiBox.h, PBOX_RADIUS); ctx.fill();
+    ctx.restore();
+  }
 
   // Texts (layout-driven)
   if (vis.descrizione && slide.descrizione) {
@@ -1024,7 +1029,9 @@ async function renderSlideBlob(slide: Slide, H: number, fontFam: string, cardSha
       color: "white", weight: 700, fontFam, wrap: true,
     });
   }
-  if (slide.useBoxLines && slide.boxLines.length) {
+  if (!vis.tesseratiBox) {
+    // niente box bianco: nessun testo del box
+  } else if (slide.useBoxLines && slide.boxLines.length) {
     const positions = boxLinePositions(tesseratiBox, slide.boxLines, 8, slide.boxPadding ?? 36);
     for (const pos of positions) {
       const { line } = pos;
@@ -2046,7 +2053,7 @@ function SlideCard({
         />
       )}
 
-      <EditableLayoutBox
+      {vis.tesseratiBox && <EditableLayoutBox
         box={tesseratiBox}
         active={activeEdit === "tesseratiBox"}
         onSelect={() => onSetEdit(activeEdit === "tesseratiBox" ? null : "tesseratiBox")}
@@ -2067,7 +2074,7 @@ function SlideCard({
         zIndex={5}
         interact={activeEdit === "tesseratiBox"}
         allowResize={!slide.useBoxLines}
-      />
+      />}
 
       {vis.descrizione && (
         <EditableText
@@ -2083,7 +2090,7 @@ function SlideCard({
         />
       )}
 
-      {slide.useBoxLines ? (
+      {!vis.tesseratiBox ? null : slide.useBoxLines ? (
         boxLinePositions(tesseratiBox, slide.boxLines, 8, boxPadding).map(({ line, x, y }) => (
           <InlineBoxLine
             key={line.id}
@@ -2532,6 +2539,11 @@ export default function EditorSlide({
 
   const updateVisibility = useCallback((patch: Partial<SlideVisibility>) => {
     setSlides((prev) => prev.map((s, i) => i === current ? { ...s, visibility: { ...s.visibility, ...patch } } : s));
+    if (patch.tesseratiBox === false) {
+      // il box e i suoi testi spariscono: niente selezione rimasta appesa
+      setActiveEdit((a) => (a === "tesseratiBox" || a === "labelTesserati" || a === "prezzoTesserati" ? null : a));
+      setSelectedBoxLineId(null);
+    }
   }, [current]);
 
   // Su una slide col box logo bloccato il box non si può selezionare.
@@ -3516,6 +3528,7 @@ export default function EditorSlide({
           <div className="flex flex-col gap-1.5">
             <span style={{ fontSize: 10, color: "#aaa", textTransform: "uppercase" }}>Visibilità</span>
             {([
+              ["tesseratiBox", "Box bianco prezzi"],
               ["logoBoxBg", "Box bianco logo"],
               ["listinoBox", "Box listino"],
               ["labelListino", "Label listino"],
@@ -3575,7 +3588,7 @@ export default function EditorSlide({
             >
               Box logo
             </button>}
-            <button
+            {slide.visibility.tesseratiBox && <button
               type="button"
               className="px-2 py-1 rounded text-[10px] border transition-colors"
               style={
@@ -3586,7 +3599,7 @@ export default function EditorSlide({
               onClick={() => setActiveEdit(activeEdit === "tesseratiBox" ? null : "tesseratiBox")}
             >
               Box Tesserati
-            </button>
+            </button>}
             {slide.visibility.listinoBox && (
               <button
                 type="button"
