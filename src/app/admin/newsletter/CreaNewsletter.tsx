@@ -468,6 +468,7 @@ function PassoFoto({
   const [tetto, setTetto] = useState("");
   const [msgTetto, setMsgTetto] = useState("");
   const [controllo, setControllo] = useState(0);
+  const [msgGoogle, setMsgGoogle] = useState("");
   const codaCarica = useRef<Promise<unknown>>(Promise.resolve());
   // Le foto sul sito hanno sempre lo stesso nome: senza un ?v= nuovo il browser mostra quella vecchia dalla cache.
   const [apertaIl] = useState(() => Date.now());
@@ -635,6 +636,24 @@ function PassoFoto({
   const daApprovare = prodotti.filter((p) => f(p.ean).stato === "da_approvare");
   const pronte = prodotti.filter((p) => ["sul_sito", "caricata"].includes(f(p.ean).stato)).length;
   const s = stato?.spesa;
+  const daCercare = prodotti.filter((p) => !["sul_sito", "caricata"].includes(f(p.ean).stato));
+
+  /** Una scheda Google Immagini per ogni prodotto senza foto sul sito. Il browser lascia aprire
+   *  più schede con un clic solo se i popup sono consentiti per questo sito: se le blocca, lo diciamo. */
+  const cercaTutteGoogle = () => {
+    setMsgGoogle("");
+    let bloccate = 0;
+    for (const p of daCercare) {
+      const w = window.open(urlGoogleImmagini(p), "_blank");
+      if (!w) bloccate++;
+      else w.opener = null;
+    }
+    if (bloccate) {
+      setMsgGoogle(
+        `Il browser ha bloccato ${bloccate} schede su ${daCercare.length}. Clicca sull'icona dei popup bloccati nella barra degli indirizzi, scegli «Consenti sempre popup» per questo sito e premi di nuovo il tasto.`,
+      );
+    }
+  };
 
   return (
     <section className="admin-card">
@@ -662,9 +681,19 @@ function PassoFoto({
           <button type="button" className="psc-btn psc-btn--secondary" disabled={!daApprovare.length} onClick={() => daApprovare.forEach(approva)}>
             Approva tutte ({daApprovare.length})
           </button>
+          <button
+            type="button"
+            className="psc-btn psc-btn--secondary"
+            disabled={!daCercare.length}
+            onClick={cercaTutteGoogle}
+            title="Apre una scheda di Google Immagini per ogni prodotto che non ha ancora la foto sul sito"
+          >
+            Cerca con Google tutte ({daCercare.length}) ↗
+          </button>
           <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" disabled={inCorso} onClick={() => setControllo((c) => c + 1)}>Ricontrolla il sito</button>
         </div>
       </div>
+      {msgGoogle && <p className="notice notice--errore" role="alert">{msgGoogle}</p>}
 
       <details className="cn-impostazioni">
         <summary>Modelli e tetto di spesa</summary>
