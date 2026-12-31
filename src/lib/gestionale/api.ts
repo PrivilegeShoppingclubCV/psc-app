@@ -75,7 +75,7 @@ export async function riceviCsv(request: Request, funzione: string, nomePredefin
   const pezzi = Math.ceil(righe.length / RIGHE_PER_CHIAMATA);
   const totale: Record<string, unknown> = {};
   for (let i = 0; i < pezzi; i++) {
-    const { data, error } = await supabase.rpc(funzione, {
+    const chiama = () => supabase.rpc(funzione, {
       p_chiave: chiave,
       p_nome_file: request.headers.get("x-nome-file") ?? nomePredefinito,
       // Un'impronta per pezzo: con quella del file intero il secondo pezzo
@@ -83,6 +83,14 @@ export async function riceviCsv(request: Request, funzione: string, nomePredefin
       p_impronta_file: pezzi === 1 ? impronta : `${impronta}:${i + 1}/${pezzi}`,
       p_righe: righe.slice(i * RIGHE_PER_CHIAMATA, (i + 1) * RIGHE_PER_CHIAMATA),
     });
+    let { data, error } = await chiama();
+    // Un pezzo che va oltre il tempo di solito aspettava righe bloccate da
+    // un'altra chiamata sugli stessi clienti (due giri dello script insieme):
+    // il pezzo è stato annullato per intero, quindi si riprova una volta.
+    if (error && /statement timeout/i.test(error.message)) {
+      await new Promise((r) => setTimeout(r, 3000));
+      ({ data, error } = await chiama());
+    }
     if (error) {
       if (i === 0) return erroreDb(error);
       // I pezzi già elaborati restano: lo script rimanda il file e quelli tornano uguali.

@@ -358,6 +358,20 @@ function Scarica-NuoviIscritti($Auth) {
   Scrivi-Log "Nuovi iscritti: $aggiunte righe (tessere nuove o recapiti modificati) scritte in $destinazione (lotto $lotto)."
 }
 
+# Un giro alla volta: l'attivita' pianificata non ne lancia due insieme, ma un
+# lancio a mano (.\sincronizza.ps1) puo' capitare mentre gira quella. Due giri
+# insieme mandano gli stessi clienti nello stesso momento: uno aspetta l'altro
+# nel database e va oltre il tempo (statement timeout), e tutti e due scrivono
+# nuovi-iscritti.csv. Il secondo aspetta fino a 10 minuti che il primo finisca.
+$giro = New-Object Threading.Mutex($false, 'Global\PSC-Sincronizzazione-ReadyPro')
+$mio = $false
+try { $mio = $giro.WaitOne(0) } catch [Threading.AbandonedMutexException] { $mio = $true }
+if (-not $mio) {
+  Scrivi-Log "Un altro giro di sincronizza.ps1 e' in corso: aspetto che finisca."
+  try { $mio = $giro.WaitOne([TimeSpan]::FromMinutes(10)) } catch [Threading.AbandonedMutexException] { $mio = $true }
+  if (-not $mio) { Scrivi-Log "L'altro giro dura da piu' di 10 minuti: questo lo salto."; exit 0 }
+}
+
 try {
   $auth = @{ Authorization = "Bearer $(Leggi-Chiave)" }
   $errori = 0
@@ -370,4 +384,6 @@ try {
 } catch {
   Scrivi-Log "ERRORE: $($_.Exception.Message)"
   exit 1
+} finally {
+  $giro.ReleaseMutex()
 }
