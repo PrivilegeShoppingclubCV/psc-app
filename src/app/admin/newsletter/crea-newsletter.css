@@ -24,6 +24,9 @@
 .cn-scelti__n { width: 24px; text-align: center; font-weight: 700; color: var(--ink-muted); }
 .cn-scelti__nome { flex: 1; min-width: 0; }
 .cn-scelti__azioni { display: flex; gap: 4px; }
+.cn-scelti__dati { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cn-scelti__dati > span { min-width: 92px; }
+@media (max-width: 760px) { .cn-scelti li { flex-wrap: wrap; } .cn-scelti__dati { order: 3; width: 100%; padding-left: 36px; } }
 
 .cn-foto-testa { align-items: flex-start; }
 .cn-foto-comandi { display: flex; flex-wrap: wrap; gap: var(--space-2); }
