@@ -428,6 +428,7 @@ function PassoProdotti({
               <li key={p.ean}>
                 <span className="cn-scelti__n">{i + 1}</span>
                 <span className="cn-scelti__nome"><strong>{p.marca}</strong> {p.descrizione} <span className="cn-mono t-caption">{p.ean}</span></span>
+                <DatiScelto p={p} />
                 <span className="cn-scelti__azioni">
                   <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" disabled={i === 0} onClick={() => sposta(i, -1)} aria-label="Sposta su">↑</button>
                   <button type="button" className="psc-btn psc-btn--ghost admin-btn--small" disabled={i === lavoro.prodotti.length - 1} onClick={() => sposta(i, 1)} aria-label="Sposta giù">↓</button>
@@ -442,6 +443,20 @@ function PassoProdotti({
         </button>
       </section>
     </>
+  );
+}
+
+/** Valore fermo, pezzi, prezzo tesserati e sconto di un prodotto già nella newsletter (dati del momento in cui è stato aggiunto). */
+function DatiScelto({ p }: { p: ProdottoNL }) {
+  const pr = prezziSlide(p);
+  const sconto = pr.sconto !== "0%" ? Math.round(parseFloat(pr.sconto.replace(",", "."))) : 0;
+  return (
+    <span className="cn-scelti__dati">
+      <span><span className="t-caption">Valore fermo</span> {euro(p.valore_fermo)}</span>
+      <span><span className="t-caption">Pezzi</span> {p.disponibilita}</span>
+      <span><span className="t-caption">Tesserati</span> {euro(pr.prezzo)}{p.prezzo_promo != null && pr.prezzo === p.prezzo_promo ? " (promo)" : ""}</span>
+      <span><span className="t-caption">Sconto</span> {sconto > 0 ? `-${sconto}%` : "—"}</span>
+    </span>
   );
 }
 
